@@ -1,0 +1,40 @@
+name: Steam collections
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/steam_collections_sync.py'
+      - 'scripts/test_steam_collections_sync.py'
+      - 'scripts/steam-collections-requirements.txt'
+      - '.github/workflows/steam-collections.yaml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/steam_collections_sync.py'
+      - 'scripts/test_steam_collections_sync.py'
+      - 'scripts/steam-collections-requirements.txt'
+      - '.github/workflows/steam-collections.yaml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Steam collection tests
+    runs-on: ubuntu-latest
+    env:
+      PYTHONPYCACHEPREFIX: ${{ github.workspace }}/tmp/python-cache
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14'
+      - name: Install dependencies
+        run: python -m pip install -r scripts/steam-collections-requirements.txt
+      - name: Compile and test exporter
+        run: |
+          mkdir -p tmp
+          python -m py_compile scripts/steam_collections_sync.py
+          python -m unittest discover -s scripts -p 'test_steam_collections_sync.py' -v
