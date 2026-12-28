@@ -57,3 +57,4 @@ result
 result-*
 # UX/UI audit working files (ux-ui-audit skill: reports, screenshots, evidence)
 .ui-audit/
+/tmp/
