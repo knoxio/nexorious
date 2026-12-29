@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { planPlatformChanges, type PlatformDetailState } from './platform-reconcile';
+import {
+  lastPlayedInputValue,
+  planPlatformChanges,
+  type PlatformDetailState,
+} from './platform-reconcile';
 import { OwnershipStatus } from '@/types';
 import type { UserGamePlatform } from '@/types';
 
@@ -26,6 +30,24 @@ const detail = (
 ): PlatformDetailState => ({ hoursPlayed, ownershipStatus, acquiredDate });
 
 describe('planPlatformChanges', () => {
+  it('keeps exact activity timestamps when the displayed minute is unchanged, and explicitly clears a date', () => {
+    const timestamp = '2024-03-01T13:12:45Z';
+    const original = [orig('copy', 'pc', 'steam', { last_played_at: timestamp })];
+    const selections = [{ key: 'copy', id: 'copy', platform: 'pc', storefront: 'steam' }];
+    const unchanged = planPlatformChanges(original, selections, {
+      copy: { ...detail(), lastPlayedDate: lastPlayedInputValue(timestamp) },
+    });
+    expect(unchanged.updates).toEqual([]);
+    const cleared = planPlatformChanges(original, selections, {
+      copy: { ...detail(), lastPlayedDate: '' },
+    });
+    expect(cleared.updates).toEqual([expect.objectContaining({ id: 'copy', lastPlayedAt: '' })]);
+    const played = planPlatformChanges(original, selections, {
+      copy: { ...detail(), lastPlayedDate: '2024-03-02T14:00' },
+    });
+    expect(played.updates[0].lastPlayedAt).toBe(new Date('2024-03-02T14:00').toISOString());
+  });
+
   it('emits an update carrying the new storefront when it changes (#847)', () => {
     const original = [
       orig('ugp-1', 'pc', 'steam', { hours_played: 10, acquired_date: '2024-01-15' }),

@@ -93,6 +93,24 @@ describe('GameVersionsSection', () => {
     expect(screen.queryByRole('region', { name: 'Remakes & remasters' })).not.toBeInTheDocument();
   });
 
+  it('shows a played version as active even when completed', () => {
+    const info: GameVersionsInfo = {
+      ...none,
+      other_versions: [
+        entry('ug-goty', 'Batman GOTY', {
+          engagement: 'active',
+          completion_type: 'completable',
+          completion_status: 'completed',
+        }),
+      ],
+    };
+    render(<GameVersionsSection info={info} from={batman} />);
+    const card = screen.getByRole('listitem', { name: 'Batman GOTY' });
+    expect(within(card).getByText('Active')).toBeInTheDocument();
+    expect(within(card).getByText('Completed')).toBeInTheDocument();
+    expect(within(card).queryByText('Not Started')).not.toBeInTheDocument();
+  });
+
   it('lists remakes and remasters apart from the versions', () => {
     const info: GameVersionsInfo = {
       ...none,

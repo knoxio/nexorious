@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { StatusLabel } from '@/components/games/status-label';
+import { GameStatusLabels } from '@/components/games/engagement-status-label';
 import { PlatformIconList } from '@/components/ui/platform-icon';
 import { ApiErrorException } from '@/api/client';
 import { useIGDBDlc } from '@/hooks';
@@ -74,7 +74,7 @@ function DlcCard({
       {entry.is_wishlisted ? (
         <span className="text-caption text-muted-foreground">{t('card.wishlisted')}</span>
       ) : (
-        <StatusLabel status={entry.play_status} className="text-caption" />
+        <GameStatusLabels game={entry} className="text-caption" />
       )}
     </li>
   );

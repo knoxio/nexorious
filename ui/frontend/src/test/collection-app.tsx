@@ -19,6 +19,7 @@ export function userGame(id: string, title: string, overrides: object = {}) {
     personal_rating: null,
     is_loved: false,
     play_status: 'not_started',
+    retired: undefined as boolean | undefined,
     is_wishlisted: false,
     hours_played: 0,
     personal_notes: null,
@@ -79,8 +80,6 @@ export function copy(id: string, on: string, storefront: string | null, override
     ...overrides,
   };
 }
-
-const finished = ['completed', 'mastered', 'dominated', 'dropped', 'not_interested'];
 
 /** A server with a small Collection, which the requests change. */
 export function serve(initial: Game[]) {
@@ -167,7 +166,11 @@ export function serve(initial: Game[]) {
     http.put(`${API}/user-games/:id`, async ({ params, request }) => {
       const game = find(params.id)!;
       Object.assign(game, await request.json());
-      if (finished.includes(game.play_status)) {
+      if (
+        game.retired === true ||
+        game.play_status === 'dropped' ||
+        game.play_status === 'not_interested'
+      ) {
         for (const p of Object.keys(state.members)) {
           state.members[p] = state.members[p].filter((id) => id !== game.id);
         }
@@ -187,7 +190,7 @@ export function serve(initial: Game[]) {
       game.platforms = [...game.platforms, added];
       return HttpResponse.json(added, { status: 201 });
     }),
-    // Changes what is sent. Raised hours start a game that was Not Started.
+    // Changes what is sent; lifetime hours are not activity evidence.
     http.put(`${API}/user-games/:id/platforms/:copy`, async ({ params, request }) => {
       const change = (await request.json()) as Partial<Copy>;
       const game = find(params.id)!;
@@ -195,9 +198,6 @@ export function serve(initial: Game[]) {
       if (!old) return notFound();
       const changed = { ...old, ...change };
       if (change.acquired_date === '') changed.acquired_date = null;
-      if (changed.hours_played > old.hours_played && game.play_status === 'not_started') {
-        game.play_status = 'in_progress';
-      }
       game.platforms = game.platforms.map((c) => (c === old ? changed : c));
       return HttpResponse.json(changed);
     }),

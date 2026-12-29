@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Gamepad2, Heart } from 'lucide-react';
 import type { FoundGame } from '@/api/search';
 import { DlcBadge } from '@/components/games/dlc-badge';
-import { StatusLabel } from '@/components/games/status-label';
+import { GameStatusLabels } from '@/components/games/engagement-status-label';
 import { Badge } from '@/components/ui/badge';
 import { PlatformIconList } from '@/components/ui/platform-icon';
 import { resolveImageUrl } from '@/lib/game-utils';
@@ -29,7 +29,7 @@ export function FoundGameRow({ game }: { game: FoundGame }) {
           <DlcBadge gameType={game.igdb_game_type} />
         </span>
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          {game.play_status && <StatusLabel status={game.play_status} />}
+          <GameStatusLabels game={game} />
           {game.is_wishlisted ? (
             <Badge variant="secondary" className="gap-1">
               <Heart className="size-3!" aria-hidden="true" />

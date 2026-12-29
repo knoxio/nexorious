@@ -2,7 +2,13 @@ import type { TFunction } from 'i18next';
 import { OWNERSHIP_STATUSES, PLAY_STATUSES } from '@/lib/play-status';
 import { SORT_FIELDS, type SortField, type SortOrder } from '@/lib/sort-options';
 import { achievementFilterLabel, type AchievementFacets } from '@/lib/achievements';
-import type { LibraryKind } from '@/types';
+import {
+  ENGAGEMENT_STATUSES,
+  COMPLETION_TYPES,
+  COMPLETION_STATUSES,
+  MASTERY_LEVELS,
+  type LibraryKind,
+} from '@/types';
 
 /** Translates the title's text: `games` keys, plus status and sort labels from `common`. */
 export type LibraryTitleT = TFunction<['games', 'common']>;
@@ -30,6 +36,10 @@ const MAX_LABELS = 4;
 export interface LibraryTitleFilters {
   achievements?: AchievementFacets;
   status?: string[];
+  engagement?: string[];
+  completionType?: string[];
+  completionStatus?: string[];
+  mastery?: string[];
   ownershipStatus?: string;
   isLoved?: boolean;
   kind?: LibraryKind;
@@ -82,6 +92,18 @@ export function buildLibraryTitle(
       catalogLabelOrHumanized(PLAY_STATUSES, s, (v) => t(`playStatus.${v}`, { ns: 'common' })),
     );
   }
+  for (const s of filters.engagement ?? [])
+    labels.push(
+      catalogLabelOrHumanized(ENGAGEMENT_STATUSES, s, (v) => t(`engagement.status.${v}`)),
+    );
+  for (const s of filters.completionType ?? [])
+    labels.push(catalogLabelOrHumanized(COMPLETION_TYPES, s, (v) => t(`engagement.types.${v}`)));
+  for (const s of filters.completionStatus ?? [])
+    labels.push(
+      catalogLabelOrHumanized(COMPLETION_STATUSES, s, (v) => t(`engagement.outcome.${v}`)),
+    );
+  for (const s of filters.mastery ?? [])
+    labels.push(catalogLabelOrHumanized(MASTERY_LEVELS, s, (v) => t(`engagement.levels.${v}`)));
   if (filters.ownershipStatus) {
     labels.push(
       catalogLabelOrHumanized(OWNERSHIP_STATUSES, filters.ownershipStatus, (v) =>

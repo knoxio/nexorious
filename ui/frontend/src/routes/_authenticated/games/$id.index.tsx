@@ -5,8 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { i18n } from '@/i18n';
 import { useUserGame, useUserGameDlc, useUserGameVersions } from '@/hooks';
 import { Button } from '@/components/ui/button';
-import { StatusLabel } from '@/components/games/status-label';
-import { statusColor } from '@/lib/play-status';
+import { EngagementLabel, GameStatusLabels } from '@/components/games/engagement-status-label';
+import { gameStatusColor } from '@/lib/engagement-colors';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -218,11 +218,49 @@ export function GameDetailPage() {
       <CardContent className="space-y-4">
         <dl className="divide-y divide-border text-sm">
           <div className="flex items-center justify-between gap-4 pb-2">
-            <dt className="text-muted-foreground">{t('detail.status')}</dt>
+            <dt className="text-muted-foreground">
+              {t(game.engagement ? 'engagement.engagement' : 'detail.status')}
+            </dt>
             <dd>
-              <StatusLabel status={game.play_status} />
+              {game.engagement ? (
+                <EngagementLabel status={game.engagement} />
+              ) : (
+                <GameStatusLabels game={game} />
+              )}
             </dd>
           </div>
+          {game.engagement && (
+            <>
+              <div className="flex items-center justify-between gap-4 py-2">
+                <dt className="text-muted-foreground">{t('engagement.lastPlayed')}</dt>
+                <dd>
+                  {game.last_played_at ? formatDate(game.last_played_at) : t('engagement.noDate')}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-2">
+                <dt className="text-muted-foreground">{t('engagement.completionType')}</dt>
+                <dd>{t(`engagement.types.${game.completion_type ?? 'unclassified'}`)}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-2">
+                <dt className="text-muted-foreground">{t('engagement.completionStatus')}</dt>
+                <dd>{t(`engagement.outcome.${game.completion_status ?? 'unknown'}`)}</dd>
+              </div>
+              {game.completion_status === 'completed' && (
+                <div className="flex items-center justify-between gap-4 py-2">
+                  <dt className="text-muted-foreground">{t('engagement.completedAt')}</dt>
+                  <dd>
+                    {game.completed_at ? formatDate(game.completed_at) : t('engagement.noDate')}
+                  </dd>
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-4 py-2">
+                <dt className="text-muted-foreground">{t('engagement.mastery')}</dt>
+                <dd>
+                  {game.mastery ? t(`engagement.levels.${game.mastery}`) : t('engagement.unset')}
+                </dd>
+              </div>
+            </>
+          )}
           <div className="flex items-center justify-between gap-4 py-2">
             <dt className="text-muted-foreground">{t('detail.rating')}</dt>
             <dd>
@@ -388,6 +426,11 @@ export function GameDetailPage() {
                   <Badge variant="outline">
                     {ownershipStatusLabel(p.ownership_status ?? OwnershipStatus.OWNED)}
                   </Badge>
+                  {p.last_played_at && (
+                    <span className="text-caption text-muted-foreground">
+                      {t('engagement.lastPlayedOn', { date: formatDate(p.last_played_at) })}
+                    </span>
+                  )}
                   {p.acquired_date && (
                     <span className="text-caption text-muted-foreground">
                       {formatDate(p.acquired_date)}
@@ -473,7 +516,7 @@ export function GameDetailPage() {
                 <span
                   aria-hidden="true"
                   className="absolute inset-y-0 left-0 w-[5px]"
-                  style={{ backgroundColor: statusColor(game.play_status) }}
+                  style={{ backgroundColor: gameStatusColor(game) }}
                 />
               )}
             </div>
@@ -510,10 +553,7 @@ export function GameDetailPage() {
 
               {/* Quick stats */}
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-                <StatusLabel
-                  status={game.play_status}
-                  className="[html:not(.dark)_&]:text-foreground!"
-                />
+                <GameStatusLabels game={game} className="[html:not(.dark)_&]:text-foreground!" />
                 <StarRating
                   value={game.personal_rating}
                   readonly

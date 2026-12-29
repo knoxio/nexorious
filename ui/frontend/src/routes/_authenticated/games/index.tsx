@@ -15,7 +15,6 @@ import {
 } from '@/lib/achievements';
 import type { GameReturn } from '@/lib/game-return';
 import { parsePage, parsePerPage, useGamesListPageParams } from '@/lib/page-params';
-import { LIBRARY_DEFAULT_STATUSES } from '@/lib/play-status';
 import {
   saveLibraryPrefs,
   loadLibraryPrefs,
@@ -93,6 +92,10 @@ function GamesPageContent() {
     return {
       search: (s['q'] as string) ?? '',
       status,
+      engagement: getAll('engagement'),
+      completionType: getAll('completionType'),
+      completionStatus: getAll('completionStatus'),
+      mastery: getAll('mastery'),
       ownershipStatus,
       isLoved,
       kind,
@@ -169,7 +172,11 @@ function GamesPageContent() {
   const filterFields = useMemo(
     () => ({
       search: filters.search || undefined,
-      status: filters.status.length > 0 ? filters.status : LIBRARY_DEFAULT_STATUSES,
+      status: filters.status.length > 0 ? filters.status : undefined,
+      engagement: filters.engagement.length > 0 ? filters.engagement : undefined,
+      completionType: filters.completionType.length > 0 ? filters.completionType : undefined,
+      completionStatus: filters.completionStatus.length > 0 ? filters.completionStatus : undefined,
+      mastery: filters.mastery.length > 0 ? filters.mastery : undefined,
       ownershipStatus: filters.ownershipStatus,
       isLoved: filters.isLoved,
       kind: apiKind(filters.kind),
@@ -235,6 +242,10 @@ function GamesPageContent() {
       updateParams({
         q: newFilters.search || undefined,
         status: newFilters.status,
+        engagement: newFilters.engagement,
+        completionType: newFilters.completionType,
+        completionStatus: newFilters.completionStatus,
+        mastery: newFilters.mastery,
         ownership: newFilters.ownershipStatus,
         loved: newFilters.isLoved === undefined ? undefined : String(newFilters.isLoved),
         kind: newFilters.kind,
@@ -398,6 +409,7 @@ function GamesPageContent() {
       {/* Bulk actions */}
       <BulkActions
         selectedIds={selectedIds}
+        independentStatus={games.some((game) => game.completion_type !== undefined)}
         onClearSelection={clearSelection}
         onSuccess={() => refetch()}
         selectionMode={selectionMode}

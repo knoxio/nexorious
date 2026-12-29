@@ -12,6 +12,7 @@ export interface PlatformDetail {
   /** Date in `YYYY-MM-DD` form (empty string when unset). */
   acquiredDate: string;
   hoursPlayed: number;
+  lastPlayedDate?: string;
 }
 
 export interface PlatformDetailFieldsProps {
@@ -94,6 +95,20 @@ export function PlatformDetailFields({
             <span className="text-sm text-muted-foreground">{t('platformDetail.hoursUnit')}</span>
           </div>
         </div>
+        {value.lastPlayedDate !== undefined && (
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${id}-last-played`} className="text-xs text-muted-foreground">
+              {t('engagement.lastPlayed')}
+            </Label>
+            <Input
+              id={`${id}-last-played`}
+              type="datetime-local"
+              value={value.lastPlayedDate}
+              onChange={(e) => onChange({ ...value, lastPlayedDate: e.target.value })}
+              disabled={disabled}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,8 +1,8 @@
 import { api } from './client';
-import type { Platform, PlayStatus } from '@/types';
+import type { Platform, PlayStatus, GameStatusFields } from '@/types';
 
 /** A game of the Collection found by title. */
-export interface FoundGame {
+export interface FoundGame extends GameStatusFields {
   id: string;
   title: string;
   release_date: string | null;

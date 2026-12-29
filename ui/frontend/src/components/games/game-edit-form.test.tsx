@@ -156,6 +156,35 @@ describe('GameEditForm', () => {
     expect(screen.getByText('Owned')).toBeInTheDocument();
   });
 
+  it('records explicit retirement without rewriting a completed active game', async () => {
+    const user = userEvent.setup();
+    const game: UserGame = {
+      ...mockGame,
+      engagement: 'playing',
+      completion_type: 'completable',
+      completion_status: 'completed',
+      completed_at: '2024-01-02T12:00:00Z',
+      mastery: 'expert',
+      retired: false,
+    };
+    render(<GameEditForm game={game} />);
+    expect(screen.getByText('Playing')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Completion' })).toHaveTextContent('Completed');
+    expect(screen.queryByText('In Progress')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Retired' }));
+    await user.click(screen.getAllByRole('button', { name: /save changes/i })[0]);
+    await waitFor(() => expect(hooks.updateGame).toHaveBeenCalled());
+    expect(hooks.updateGame).toHaveBeenCalledWith({
+      id: game.id,
+      data: {
+        retired: true,
+        personalRating: 4,
+        isLoved: false,
+        personalNotes: '<p>Some notes</p>',
+      },
+    });
+  });
+
   it('renders hours played summary', () => {
     render(<GameEditForm game={mockGame} />);
 

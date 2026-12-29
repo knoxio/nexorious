@@ -1,6 +1,10 @@
 import { api } from './client';
 import type {
   AchievementFacets,
+  EngagementStatus,
+  CompletionType,
+  CompletionStatus,
+  MasteryLevel,
   UserGame,
   Game,
   GameId,
@@ -44,6 +48,10 @@ interface IGDBSearchApiResponse {
 
 export interface GetUserGamesParams {
   status?: string[];
+  engagement?: string[];
+  completionType?: string[];
+  completionStatus?: string[];
+  mastery?: string[];
   ownershipStatus?: OwnershipStatus;
   platform?: string | string[];
   storefront?: string | string[];
@@ -91,10 +99,20 @@ export interface UserGameCreateData {
     hoursPlayed?: number;
     ownershipStatus?: OwnershipStatus;
     acquiredDate?: string;
+    lastPlayedAt?: string;
   }>;
 }
 
-export interface UserGameUpdateData {
+/** Manual status fields accepted for both individual and bulk edits. */
+export interface GameStatusUpdateData {
+  completionType?: CompletionType;
+  completionStatus?: CompletionStatus;
+  completedAt?: string | null;
+  mastery?: MasteryLevel | null;
+  retired?: boolean;
+}
+
+export interface UserGameUpdateData extends GameStatusUpdateData {
   personalRating?: number | null;
   isLoved?: boolean;
   playStatus?: PlayStatus;
@@ -103,6 +121,7 @@ export interface UserGameUpdateData {
 }
 
 export interface UserGamePlatformData {
+  lastPlayedAt?: string;
   platform: string;
   storefront?: string;
   isAvailable?: boolean;
@@ -111,8 +130,8 @@ export interface UserGamePlatformData {
   acquiredDate?: string;
 }
 
-export interface BulkUpdateData {
-  playStatus: PlayStatus;
+export interface BulkUpdateData extends GameStatusUpdateData {
+  playStatus?: PlayStatus;
 }
 
 export interface BulkUpdateResult {
@@ -168,6 +187,10 @@ function buildUserGamesQueryParams(params?: GetUserGamesParams): string | undefi
   const searchParams = new URLSearchParams();
 
   appendParam(searchParams, 'play_status', params.status);
+  appendParam(searchParams, 'engagement', params.engagement);
+  appendParam(searchParams, 'completion_type', params.completionType);
+  appendParam(searchParams, 'completion_status', params.completionStatus);
+  appendParam(searchParams, 'mastery', params.mastery);
   appendParam(searchParams, 'ownership_status', params.ownershipStatus);
   appendParam(searchParams, 'platform', params.platform);
   appendParam(searchParams, 'storefront', params.storefront);
@@ -262,17 +285,28 @@ export async function createUserGame(data: UserGameCreateData): Promise<UserGame
       hours_played: p.hoursPlayed,
       ownership_status: p.ownershipStatus,
       acquired_date: p.acquiredDate,
+      last_played_at: p.lastPlayedAt,
     })),
   };
 
   return api.post<UserGame>('/user-games', requestBody);
 }
 
+function statusUpdateBody(data: GameStatusUpdateData): Record<string, unknown> {
+  const body: Record<string, unknown> = {};
+  if (data.completionType !== undefined) body.completion_type = data.completionType;
+  if (data.completionStatus !== undefined) body.completion_status = data.completionStatus;
+  if (data.completedAt !== undefined) body.completed_at = data.completedAt;
+  if (data.mastery !== undefined) body.mastery = data.mastery;
+  if (data.retired !== undefined) body.retired = data.retired;
+  return body;
+}
+
 /**
  * Update a user game entry.
  */
 export async function updateUserGame(id: string, data: UserGameUpdateData): Promise<UserGame> {
-  const requestBody: Record<string, unknown> = {};
+  const requestBody = statusUpdateBody(data);
 
   if (data.personalRating !== undefined) {
     requestBody.personal_rating = data.personalRating;
@@ -361,16 +395,14 @@ export async function importFromIGDB(igdbId: GameId): Promise<Game> {
   return api.post<Game>('/games/igdb-import', { igdb_id: igdbId });
 }
 
-/**
- * Bulk update multiple user games. The API only takes a play status.
- */
+/** Bulk update independent status fields of multiple user games. */
 export async function bulkUpdateUserGames(
   ids: string[],
   updates: BulkUpdateData,
 ): Promise<BulkUpdateResult> {
   return api.put<BulkUpdateResult>('/user-games/bulk-update', {
     ids,
-    updates: { play_status: updates.playStatus },
+    updates: { ...statusUpdateBody(updates), play_status: updates.playStatus },
   });
 }
 
@@ -389,6 +421,10 @@ export async function bulkDeleteUserGames(ids: string[]): Promise<BulkDeleteResu
 export async function getCollectionStats(): Promise<{
   totalGames: number;
   completionStats: Record<PlayStatus, number>;
+  engagementStats?: Partial<Record<EngagementStatus, number>>;
+  completionOutcomeStats?: Partial<Record<CompletionStatus, number>>;
+  completionOutcomeRate?: number;
+  completionTypeStats?: Partial<Record<CompletionType, number>>;
   ownershipStats: Record<OwnershipStatus, number>;
   platformStats: Record<string, number>;
   genreStats: Record<string, number>;
@@ -400,6 +436,10 @@ export async function getCollectionStats(): Promise<{
   const response = await api.get<{
     total_games: number;
     completion_stats: Record<PlayStatus, number>;
+    engagement_stats?: Partial<Record<EngagementStatus, number>>;
+    completion_outcome_stats?: Partial<Record<CompletionStatus, number>>;
+    completion_outcome_rate?: number;
+    completion_type_stats?: Partial<Record<CompletionType, number>>;
     ownership_stats: Record<OwnershipStatus, number>;
     platform_stats: Record<string, number>;
     genre_stats: Record<string, number>;
@@ -412,6 +452,14 @@ export async function getCollectionStats(): Promise<{
   return {
     totalGames: response.total_games,
     completionStats: response.completion_stats,
+    ...(response.engagement_stats && { engagementStats: response.engagement_stats }),
+    ...(response.completion_outcome_stats && {
+      completionOutcomeStats: response.completion_outcome_stats,
+    }),
+    ...(response.completion_outcome_rate !== undefined && {
+      completionOutcomeRate: response.completion_outcome_rate,
+    }),
+    ...(response.completion_type_stats && { completionTypeStats: response.completion_type_stats }),
     ownershipStats: response.ownership_stats,
     platformStats: response.platform_stats,
     genreStats: response.genre_stats,
@@ -447,6 +495,7 @@ export async function addPlatformToUserGame(
     hours_played: data.hoursPlayed ?? 0,
     ownership_status: data.ownershipStatus,
     acquired_date: data.acquiredDate,
+    last_played_at: data.lastPlayedAt,
   };
 
   return api.post<UserGamePlatform>(`/user-games/${userGameId}/platforms`, requestBody);
@@ -467,6 +516,7 @@ export async function moveToLibrary(
       hours_played: p.hoursPlayed,
       ownership_status: p.ownershipStatus,
       acquired_date: p.acquiredDate,
+      last_played_at: p.lastPlayedAt,
     })),
   });
 }
@@ -487,6 +537,7 @@ export async function updatePlatformAssociation(
     hours_played: data.hoursPlayed,
     ownership_status: data.ownershipStatus,
     acquired_date: data.acquiredDate,
+    last_played_at: data.lastPlayedAt,
   };
 
   return api.put<UserGamePlatform>(
@@ -539,7 +590,7 @@ export interface PoolSuggestionsParams {
 
 /**
  * Suggestions for a pool: owned+wishlist games matching the pool's OR-of-cards
- * filter (finished statuses excluded), each annotated with pool_membership.
+ * filter (retired games excluded), each annotated with pool_membership.
  * Served by GET /api/user-games?pool=:id (HandleListUserGames adds the pool
  * filter + pool_membership annotation; /api/games ignores the pool param).
  */

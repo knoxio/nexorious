@@ -38,6 +38,8 @@ function compare(a: UserGame, b: UserGame, field: SortField): number {
       );
     case 'hours_played':
       return a.hours_played - b.hours_played;
+    case 'last_played':
+      return new Date(a.last_played_at ?? 0).getTime() - new Date(b.last_played_at ?? 0).getTime();
     case 'rating_average':
       return (a.game?.rating_average ?? 0) - (b.game?.rating_average ?? 0);
     case 'achievement_pct':
@@ -62,6 +64,9 @@ export function CandidatesGrid({
     }
     const arr = [...candidates];
     arr.sort((a, b) => {
+      if (sortBy === 'last_played' && Boolean(a.last_played_at) !== Boolean(b.last_played_at)) {
+        return a.last_played_at ? -1 : 1;
+      }
       const c = compare(a, b, sortBy);
       return sortOrder === 'asc' ? c : -c;
     });

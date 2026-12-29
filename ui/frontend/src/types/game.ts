@@ -42,6 +42,44 @@ export enum PlayStatus {
   REPLAY = 'replay',
 }
 
+/** Server-derived engagement, independently of completion and mastery. */
+export const ENGAGEMENT_STATUSES = [
+  'playing',
+  'active',
+  'recently_played',
+  'parked',
+  'played_previously',
+  'unplayed',
+  'unknown',
+  'retired',
+] as const;
+export type EngagementStatus = (typeof ENGAGEMENT_STATUSES)[number];
+
+/** User-classified finish line. */
+export const COMPLETION_TYPES = ['unclassified', 'completable', 'open_ended'] as const;
+export type CompletionType = (typeof COMPLETION_TYPES)[number];
+
+/** User-confirmed outcome; unknown is distinct from incomplete. */
+export const COMPLETION_STATUSES = ['unknown', 'incomplete', 'completed'] as const;
+export type CompletionStatus = (typeof COMPLETION_STATUSES)[number];
+
+/** Optional self-assessment, independent of hours and achievements. */
+export const MASTERY_LEVELS = ['unfamiliar', 'familiar', 'proficient', 'expert'] as const;
+export type MasteryLevel = (typeof MASTERY_LEVELS)[number];
+
+/** Independent game status fields; optional for cached and legacy API responses. */
+export interface GameStatusFields {
+  engagement?: EngagementStatus;
+  last_played_at?: string | null;
+  completion_type?: CompletionType;
+  completion_status?: CompletionStatus;
+  completed_at?: string | null;
+  mastery?: MasteryLevel | null;
+  retired?: boolean;
+  retired_at?: string | null;
+  legacy_play_status?: PlayStatus | null;
+}
+
 /**
  * Selection mode for bulk game selection.
  * - manual: Individual games selected by clicking
@@ -90,7 +128,7 @@ export type GameKind = 'game' | 'dlc';
 export type LibraryKind = 'dlc' | 'all';
 
 /** The user's library entry for a related game (a DLC or its parent). */
-interface DlcLibraryEntry {
+interface DlcLibraryEntry extends GameStatusFields {
   user_game_id: UserGameId;
   play_status: PlayStatus;
   is_wishlisted: boolean;
@@ -122,7 +160,7 @@ export interface GameDlcInfo {
 }
 
 /** One of the user's games in the library, as a game's page lists it (#2018). */
-export interface GameVersionEntry {
+export interface GameVersionEntry extends GameStatusFields {
   user_game_id: UserGameId;
   igdb_id: number;
   title: string;
@@ -162,6 +200,8 @@ export interface UserGamePlatform {
   store_search_url?: string;
   is_available: boolean;
   hours_played: number;
+  playtime_known?: boolean;
+  last_played_at?: string | null;
   achievements_unlocked?: number | null;
   achievements_total?: number | null;
   ownership_status: OwnershipStatus;
@@ -188,7 +228,7 @@ export interface UserGamePool {
   queue_position: number | null;
 }
 
-export interface UserGame {
+export interface UserGame extends GameStatusFields {
   id: UserGameId;
   game: Game;
   personal_rating?: number | null;

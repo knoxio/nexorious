@@ -272,6 +272,33 @@ describe('GameFilters', () => {
     });
   });
 
+  it('combines completion, engagement and mastery instead of replacing another facet', async () => {
+    const user = userEvent.setup();
+    const onFiltersChange = vi.fn();
+    render(
+      <GameFilters
+        {...defaultProps}
+        filters={{
+          search: '',
+          completionStatus: ['completed'],
+          mastery: ['expert'],
+        }}
+        onFiltersChange={onFiltersChange}
+      />,
+    );
+    expect(screen.getByText('Completion: Completed')).toBeInTheDocument();
+    expect(screen.getByText('Mastery: Expert')).toBeInTheDocument();
+    await openFilters(user);
+    await user.click(screen.getByRole('combobox', { name: 'Engagement' }));
+    await user.click(screen.getByText('Playing'));
+    expect(onFiltersChange).toHaveBeenCalledWith({
+      search: '',
+      completionStatus: ['completed'],
+      mastery: ['expert'],
+      engagement: ['playing'],
+    });
+  });
+
   describe('status filter (multi-select)', () => {
     it('calls onFiltersChange when a status is selected', async () => {
       const user = userEvent.setup();

@@ -144,6 +144,26 @@ describe('BulkActions', () => {
   });
 
   describe('status change', () => {
+    it('previews an independent classification change and sends only that field on confirmation', async () => {
+      const user = userEvent.setup();
+      const { useBulkUpdateUserGames } = vi.mocked(await import('@/hooks'));
+      const mutation = useBulkUpdateUserGames.getMockImplementation()?.();
+      expect(mutation).toBeDefined();
+      const props = createDefaultProps({ independentStatus: true });
+      render(<BulkActions {...props} />);
+      await user.click(screen.getByRole('combobox', { name: 'Change status' }));
+      await user.click(screen.getByRole('option', { name: 'Completion type: Open-ended' }));
+      expect(screen.getByRole('alertdialog')).toHaveTextContent('Update 2 selected games');
+      expect(mutation?.mutateAsync).not.toHaveBeenCalled();
+      await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+      await waitFor(() =>
+        expect(mutation?.mutateAsync).toHaveBeenCalledWith({
+          ids: ['game-1', 'game-2'],
+          updates: { completionType: 'open_ended' },
+        }),
+      );
+    });
+
     it('displays all PlayStatus options in dropdown', async () => {
       const user = userEvent.setup();
       const props = createDefaultProps();

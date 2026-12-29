@@ -6,6 +6,7 @@ import type { PlatformSelection } from '@/components/ui/platform-selector';
 export interface PlatformDetailState {
   hoursPlayed: number;
   ownershipStatus: OwnershipStatus;
+  lastPlayedDate?: string;
   acquiredDate: string; // '' when none
 }
 
@@ -16,6 +17,7 @@ interface PlatformChangeSet {
     hoursPlayed: number;
     ownershipStatus: OwnershipStatus;
     acquiredDate?: string;
+    lastPlayedAt?: string;
   }[];
   removes: { id: string }[];
   updates: {
@@ -25,7 +27,21 @@ interface PlatformChangeSet {
     hoursPlayed: number;
     ownershipStatus: OwnershipStatus;
     acquiredDate?: string;
+    lastPlayedAt?: string;
   }[];
+}
+
+/** Format a UTC timestamp for the local datetime input without changing stored precision. */
+export function lastPlayedInputValue(timestamp?: string | null): string {
+  if (!timestamp) return '';
+  const date = new Date(timestamp);
+  if (!Number.isFinite(date.valueOf())) return '';
+  const local = new Date(date.valueOf() - date.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 16);
+}
+
+function lastPlayedTimestamp(value: string): string {
+  return value ? new Date(value).toISOString() : '';
 }
 
 /**
@@ -60,6 +76,7 @@ export function planPlatformChanges(
         hoursPlayed: d.hoursPlayed,
         ownershipStatus: d.ownershipStatus,
         acquiredDate: d.acquiredDate || undefined,
+        ...(d.lastPlayedDate && { lastPlayedAt: lastPlayedTimestamp(d.lastPlayedDate) }),
       };
     });
 
@@ -78,7 +95,10 @@ export function planPlatformChanges(
       acquiredDate: o.acquired_date ?? '',
     };
 
+    const lastPlayedChanged =
+      d.lastPlayedDate !== undefined && d.lastPlayedDate !== lastPlayedInputValue(o.last_played_at);
     const changed =
+      lastPlayedChanged ||
       (o.storefront ?? '') !== (s.storefront ?? '') ||
       o.hours_played !== d.hoursPlayed ||
       o.ownership_status !== d.ownershipStatus ||
@@ -97,6 +117,10 @@ export function planPlatformChanges(
         // backend needs; collapsing it to undefined would drop the field and
         // leave a previously-set date in place (#849).
         acquiredDate: d.acquiredDate,
+        ...(lastPlayedChanged &&
+          d.lastPlayedDate !== undefined && {
+            lastPlayedAt: lastPlayedTimestamp(d.lastPlayedDate),
+          }),
       });
     }
   }

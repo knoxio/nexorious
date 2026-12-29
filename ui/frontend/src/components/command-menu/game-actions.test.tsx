@@ -524,6 +524,33 @@ describe('setting the play status', () => {
     await waitFor(() => expect(screen.getByRole('link', { name: 'Hades' })).toHaveFocus());
   });
 
+  it('marks completion independently and leaves the planned pool intact', async () => {
+    const state = serve([
+      userGame('g1', 'Hades', {
+        completion_type: 'completable',
+        completion_status: 'incomplete',
+        engagement: 'playing',
+        mastery: 'expert',
+        retired: false,
+      }),
+    ]);
+    state.members.p1 = ['g1'];
+    renderApp('/games');
+    await openOn('Hades');
+    await user.click(await option('Set play status…'));
+    await user.click(await option('Completed'));
+    await menuClosed();
+    await waitFor(() =>
+      expect(state.games[0]).toMatchObject({
+        completion_status: 'completed',
+        engagement: 'playing',
+        mastery: 'expert',
+        retired: false,
+      }),
+    );
+    expect(state.members.p1).toEqual(['g1']);
+  });
+
   it('goes back to the menu with Esc, which closes it with another', async () => {
     serve([userGame('g1', 'Hades')]);
     renderApp('/games');
@@ -836,7 +863,7 @@ describe('editing', () => {
     await user.click((await screen.findAllByRole('button', { name: 'Save Changes' }))[0]);
     await waitFor(() => expect(router.state.location.pathname).toBe('/games/g1'));
     expect(state.games[0].platforms[0].hours_played).toBe(5);
-    expect(state.games[0].play_status).toBe('in_progress');
+    expect(state.games[0].play_status).toBe('not_started');
   });
 
   it('puts the cursor in the notes with Edit notes, and not with Edit', async () => {

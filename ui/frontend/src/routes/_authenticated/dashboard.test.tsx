@@ -23,17 +23,6 @@ configure({ asyncUtilTimeout: 4000 });
 
 const API_URL = '/api';
 
-const LIBRARY_STATUSES = [
-  'not_started',
-  'in_progress',
-  'completed',
-  'mastered',
-  'dominated',
-  'shelved',
-  'dropped',
-  'replay',
-];
-
 function userGame(id: string, title: string) {
   return {
     id,
@@ -194,9 +183,8 @@ describe('dashboard shelves', () => {
       const section = (await shelfHeading(title)).closest('section')!;
       expect(within(section).getByRole('link', { name: `Game in ${shelf}` })).toBeInTheDocument();
 
-      const { play_status: status, ...sent } = Object.fromEntries(requests[shelf]!);
-      expect(status).toBeDefined();
-      expect(requests[shelf]!.getAll('play_status').sort()).toEqual([...LIBRARY_STATUSES].sort());
+      const sent = Object.fromEntries(requests[shelf]!);
+      expect(requests[shelf]!.getAll('play_status')).toEqual([]);
       expect(sent).toEqual({ ...query, sort_order: 'desc', kind: 'game', per_page: '20' });
 
       await user.click(within(section).getByRole('link', { name: /^Show all \(34\)/ }));

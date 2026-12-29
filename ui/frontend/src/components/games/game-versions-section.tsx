@@ -2,7 +2,7 @@ import * as React from 'react';
 import { Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { StatusLabel } from '@/components/games/status-label';
+import { GameStatusLabels } from '@/components/games/engagement-status-label';
 import { RelatedGameCover } from '@/components/games/game-dlc-section';
 import { useAllPlatforms, useAllStorefronts } from '@/hooks/use-platforms';
 import { setReturnToGame } from '@/lib/game-return';
@@ -48,7 +48,7 @@ function VersionCard({ entry, from }: { entry: GameVersionEntry; from: FromGame 
           {label}
         </span>
       ))}
-      <StatusLabel status={entry.play_status} className="text-caption" />
+      <GameStatusLabels game={entry} className="text-caption" />
     </li>
   );
 }

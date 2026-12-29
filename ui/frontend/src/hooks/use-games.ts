@@ -152,16 +152,18 @@ export function useFilterOptions() {
   });
 }
 
-/**
- * Used for the "Currently Playing" dashboard section. Fetches in-progress and
- * replay games in a single multi-status call (the play-status filter accepts an
- * array since #976). perPage is 100 to preserve the combined cap of the former
- * two-call shape (50 in-progress + 50 replay).
- */
+/** Games with reliable play evidence inside the current playing window. */
 export function useActiveGames() {
   return useQuery<UserGamesListResponse, Error>({
     queryKey: gameKeys.active(),
-    queryFn: () => gamesApi.getUserGames({ status: ['in_progress', 'replay'], perPage: 100 }),
+    queryFn: () =>
+      gamesApi.getUserGames({
+        engagement: ['playing'],
+        kind: 'game',
+        sortBy: 'last_played',
+        sortOrder: 'desc',
+        perPage: 100,
+      }),
     staleTime: 5 * 60 * 1000, // 5 minutes
   });
 }

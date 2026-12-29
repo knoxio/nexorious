@@ -147,22 +147,13 @@ describe('library play status filter', () => {
     return requests;
   }
 
-  it('hides Not Interested games when no play status is selected', async () => {
+  it('does not exclude retired or legacy Not Interested games from the collection', async () => {
     const requests = recordStatusRequests();
     renderLibrary();
 
     await waitFor(() => expect(requests.length).toBeGreaterThan(0));
     for (const statuses of requests) {
-      expect(statuses).toEqual([
-        'not_started',
-        'in_progress',
-        'completed',
-        'mastered',
-        'dominated',
-        'shelved',
-        'dropped',
-        'replay',
-      ]);
+      expect(statuses).toEqual([]);
     }
   });
 

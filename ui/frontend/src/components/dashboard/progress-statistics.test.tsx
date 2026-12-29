@@ -42,6 +42,21 @@ const createMockStats = (overrides = {}) => ({
 
 describe('dashboard statistics', () => {
   describe('Figures', () => {
+    it('uses explicit completion and counted activity rather than legacy statuses', () => {
+      render(
+        <DashboardFigures
+          stats={createMockStats({
+            engagementStats: { playing: 2, active: 4, parked: 60, unplayed: 11, retired: 23 },
+            completionOutcomeRate: 33.3,
+          })}
+        />,
+      );
+      expect(screen.getByText('Active Games').parentElement).toHaveTextContent('6');
+      expect(screen.getByText('Unplayed games').parentElement).toHaveTextContent('11');
+      expect(screen.getByText('33.3%')).toBeInTheDocument();
+      expect(screen.queryByText('Pile of Shame')).not.toBeInTheDocument();
+    });
+
     it('displays total games count', () => {
       render(<DashboardFigures stats={createMockStats()} />);
 
@@ -89,6 +104,20 @@ describe('dashboard statistics', () => {
   });
 
   describe('Status breakdown', () => {
+    it('shows engagement buckets independently of completion counts', () => {
+      const stats = createMockStats({
+        engagementStats: { playing: 2, active: 4, retired: 4, parked: 10 },
+        completionOutcomeStats: { completed: 9, incomplete: 3, unknown: 8 },
+        completionTypeStats: { completable: 12, open_ended: 7, unclassified: 1 },
+      });
+      render(<StatusBreakdown stats={stats} />);
+      expect(screen.getByRole('link', { name: /6 Active library/i })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /10 Rediscover/i })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /Parked 10/i })).toHaveTextContent('10 games, 50.0%');
+      expect(screen.getByRole('link', { name: /Completed 9/i })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /Review completion types/i })).toBeInTheDocument();
+    });
+
     it('names every status with its count in the bar', () => {
       render(<StatusBreakdown stats={createMockStats()} />);
 
