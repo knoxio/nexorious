@@ -12,10 +12,9 @@ import (
 
 func boolptrUG(b bool) *bool { return &b }
 
-// A game leaves every pool only when its play status changes from a
-// non-Finished status to a Finished one; a Finished → Finished change keeps it
-// where the user put it. Each status write applies the same rule.
-func TestStatusWrites_LeavePoolsOnBecomingFinished(t *testing.T) {
+// Only a retirement transition removes the game from pools. Each legacy
+// status write applies the same rule through its compatibility translator.
+func TestStatusWrites_LeavePoolsOnRetirement(t *testing.T) {
 	writes := map[string]func(t *testing.T, userID, ugID string, s enum.PlayStatus) error{
 		"single": func(t *testing.T, userID, ugID string, s enum.PlayStatus) error {
 			return UpdateFields(context.Background(), testDB, UpdateFieldsParams{UserID: userID, UserGameID: ugID, PlayStatus: &s})
@@ -32,7 +31,10 @@ func TestStatusWrites_LeavePoolsOnBecomingFinished(t *testing.T) {
 		from, to enum.PlayStatus
 		stays    bool
 	}{
-		{enum.PlayStatusInProgress, enum.PlayStatusCompleted, false},
+		{enum.PlayStatusInProgress, enum.PlayStatusCompleted, true},
+		{enum.PlayStatusReplay, enum.PlayStatusMastered, true},
+		{enum.PlayStatusCompleted, enum.PlayStatusDropped, false},
+		{enum.PlayStatusDropped, enum.PlayStatusNotInterested, true},
 		{enum.PlayStatusNotStarted, enum.PlayStatusDropped, false},
 		{enum.PlayStatusNotStarted, enum.PlayStatusNotInterested, false},
 		{enum.PlayStatusCompleted, enum.PlayStatusMastered, true},
@@ -45,7 +47,8 @@ func TestStatusWrites_LeavePoolsOnBecomingFinished(t *testing.T) {
 				truncateAllTables(t)
 				u := seedUser(t)
 				ugID := seedUserGame(t, u, 700)
-				execT(t, `UPDATE user_games SET play_status = ? WHERE id = ?`, tc.from, ugID)
+				retired := tc.from == enum.PlayStatusDropped || tc.from == enum.PlayStatusNotInterested
+				execT(t, `UPDATE user_games SET play_status = ?, retired = ? WHERE id = ?`, tc.from, retired, ugID)
 				poolID := uuid.NewString()
 				execT(t, `INSERT INTO pools (id, user_id, name, position, created_at, updated_at) VALUES (?, ?, 'P', 0, now(), now())`, poolID, u)
 				execT(t, `INSERT INTO pool_games (id, pool_id, user_game_id, created_at) VALUES (gen_random_uuid(), ?, ?, now())`, poolID, ugID)

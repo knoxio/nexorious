@@ -6,7 +6,6 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/drzero42/nexorious/internal/enum"
-	"github.com/drzero42/nexorious/internal/filter"
 )
 
 var orphanGameCheck = Check{
@@ -177,108 +176,8 @@ func detectInvalidStorefront(ctx context.Context, db *bun.DB, userID string) ([]
 	return items, err
 }
 
-var playedButNotStartedCheck = Check{
-	ID:          "played-but-not-started",
-	Title:       "Played but \"not started\"",
-	Description: "Marked as not started, but it already has playtime logged.",
-	Tier:        TierSmell,
-	Detect:      detectPlayedButNotStarted,
-	Apply:       applyPlayedButNotStarted,
-}
-
-func detectPlayedButNotStarted(ctx context.Context, db *bun.DB, userID string) ([]FlaggedItem, error) {
-	var items []FlaggedItem
-	err := db.NewRaw(
-		`SELECT ug.id AS user_game_id, ug.game_id, g.title, g.cover_art_url,
-		        ? AS suggested_status
-		 FROM user_games ug
-		 JOIN games g ON g.id = ug.game_id
-		 WHERE ug.user_id = ?
-		   AND ug.play_status = ?
-		   AND (SELECT COALESCE(SUM(p.hours_played), 0) FROM user_game_platforms p
-		        WHERE p.user_game_id = ug.id) >= 0.5
-		   AND NOT EXISTS (SELECT 1 FROM smell_ignores si
-		                   WHERE si.user_id = ug.user_id AND si.user_game_id = ug.id AND si.check_id = ?)
-		 ORDER BY g.title`,
-		string(enum.PlayStatusInProgress), userID, string(enum.PlayStatusNotStarted), "played-but-not-started",
-	).Scan(ctx, &items)
-	return items, err
-}
-
-var inProgressUntouchedCheck = Check{
-	ID:          "in-progress-untouched",
-	Title:       "In progress but never touched",
-	Description: "Marked as in progress, but it has no playtime logged.",
-	Tier:        TierSmell,
-	Detect:      detectInProgressUntouched,
-	Apply:       applyInProgressUntouched,
-}
-
-func detectInProgressUntouched(ctx context.Context, db *bun.DB, userID string) ([]FlaggedItem, error) {
-	var items []FlaggedItem
-	err := db.NewRaw(
-		`SELECT ug.id AS user_game_id, ug.game_id, g.title, g.cover_art_url,
-		        ? AS suggested_status
-		 FROM user_games ug
-		 JOIN games g ON g.id = ug.game_id
-		 WHERE ug.user_id = ?
-		   AND ug.play_status = ?
-		   AND (SELECT COALESCE(SUM(p.hours_played), 0) FROM user_game_platforms p
-		        WHERE p.user_game_id = ug.id) = 0
-		   AND NOT EXISTS (SELECT 1 FROM smell_ignores si
-		                   WHERE si.user_id = ug.user_id AND si.user_game_id = ug.id AND si.check_id = ?)
-		 ORDER BY g.title`,
-		string(enum.PlayStatusNotStarted), userID, string(enum.PlayStatusInProgress), "in-progress-untouched",
-	).Scan(ctx, &items)
-	return items, err
-}
-
-// behindAchievementsStatuses are the play statuses that are out of date on a
-// game with every achievement unlocked. Dropped and Not Interested are the
-// user's decisions, and 100% is normal for a Replaying game: never flagged.
-var behindAchievementsStatuses = []string{
-	string(enum.PlayStatusNotStarted),
-	string(enum.PlayStatusInProgress),
-	string(enum.PlayStatusCompleted),
-	string(enum.PlayStatusMastered),
-	string(enum.PlayStatusShelved),
-}
-
-var achievementsCompleteCheck = Check{
-	ID:          "achievements-complete-not-dominated",
-	Title:       "100% achievements but not Dominated",
-	Description: "You've unlocked every achievement, but this game isn't marked as Dominated.",
-	Tier:        TierSmell,
-	Detect:      detectAchievementsComplete,
-	Apply:       applyAchievementsComplete,
-}
-
-// detectAchievementsComplete flags games with no achievements missing, by the
-// Achievement progress rule internal/filter owns. A game without achievement
-// counts is never flagged.
-func detectAchievementsComplete(ctx context.Context, db *bun.DB, userID string) ([]FlaggedItem, error) {
-	var items []FlaggedItem
-	err := db.NewRaw(
-		`SELECT ug.id AS user_game_id, ug.game_id, g.title, g.cover_art_url,
-		        ? AS suggested_status
-		 FROM user_games ug
-		 JOIN games g ON g.id = ug.game_id
-		 `+filter.JoinAchievementProgress+`
-		 WHERE ug.user_id = ?
-		   AND ug.play_status IN (?)
-		   AND `+filter.AchievementsMissing+` <= 0
-		   AND NOT EXISTS (SELECT 1 FROM smell_ignores si
-		                   WHERE si.user_id = ug.user_id AND si.user_game_id = ug.id AND si.check_id = ?)
-		 ORDER BY g.title`,
-		string(enum.PlayStatusDominated), userID, bun.List(behindAchievementsStatuses),
-		"achievements-complete-not-dominated",
-	).Scan(ctx, &items)
-	return items, err
-}
-
-// unratedAfterBeatingCheck keeps its old id, "unrated-after-finishing": the
-// id is visible in the REST API and MCP. It counts Beaten games only
-// (Completed, Mastered, Dominated), not Dropped.
+// unratedAfterBeatingCheck keeps its existing REST and MCP identifier while
+// treating completion as an explicit user decision.
 var unratedAfterBeatingCheck = Check{
 	ID:          "unrated-after-finishing",
 	Title:       "Unrated after beating",
@@ -294,24 +193,14 @@ func detectUnratedAfterBeating(ctx context.Context, db *bun.DB, userID string) (
 		 FROM user_games ug
 		 JOIN games g ON g.id = ug.game_id
 		 WHERE ug.user_id = ?
-		   AND ug.play_status IN (?)
+		   AND ug.completion_status = 'completed'
 		   AND ug.personal_rating IS NULL
 		   AND NOT EXISTS (SELECT 1 FROM smell_ignores si
 		                   WHERE si.user_id = ug.user_id AND si.user_game_id = ug.id AND si.check_id = ?)
 		 ORDER BY g.title`,
-		userID, bun.List(enum.BeatenPlayStatusStrings()), "unrated-after-finishing",
+		userID, "unrated-after-finishing",
 	).Scan(ctx, &items)
 	return items, err
-}
-
-// unfinishedDLCStatuses are the play statuses of a DLC the user has not
-// finished and has not decided against: Dropped and Not Interested are
-// decisions, never flagged.
-var unfinishedDLCStatuses = []string{
-	string(enum.PlayStatusNotStarted),
-	string(enum.PlayStatusInProgress),
-	string(enum.PlayStatusShelved),
-	string(enum.PlayStatusReplay),
 }
 
 var unfinishedDLCCheck = Check{
@@ -322,10 +211,8 @@ var unfinishedDLCCheck = Check{
 	Detect:      detectUnfinishedDLC,
 }
 
-// detectUnfinishedDLC flags a Beaten game (Completed, Mastered, Dominated)
-// with DLC (enum.DLCGameTypes) in the user's library, not the wishlist, whose
-// play status is unfinished (#2017). DLC not in the library is never flagged.
-// The detail names each unfinished DLC by title.
+// detectUnfinishedDLC flags completed games with unfinished, finite or
+// unclassified DLC in the user's library. Retired entries are excluded.
 func detectUnfinishedDLC(ctx context.Context, db *bun.DB, userID string) ([]FlaggedItem, error) {
 	var items []FlaggedItem
 	err := db.NewRaw(
@@ -336,15 +223,17 @@ func detectUnfinishedDLC(ctx context.Context, db *bun.DB, userID string) ([]Flag
 		 JOIN games d ON d.igdb_parent_game_id = g.id AND d.igdb_game_type IN (?)
 		 JOIN user_games dug ON dug.game_id = d.id AND dug.user_id = ug.user_id
 		 WHERE ug.user_id = ?
-		   AND ug.play_status IN (?)
+		   AND ug.completion_status = 'completed'
+		   AND NOT ug.retired
 		   AND dug.is_wishlisted = false
-		   AND dug.play_status IN (?)
+		   AND NOT dug.retired
+		   AND dug.completion_status <> 'completed'
+		   AND dug.completion_type <> 'open_ended'
 		   AND NOT EXISTS (SELECT 1 FROM smell_ignores si
 		                   WHERE si.user_id = ug.user_id AND si.user_game_id = ug.id AND si.check_id = ?)
 		 GROUP BY ug.id, ug.game_id, g.title, g.cover_art_url
 		 ORDER BY g.title`,
-		bun.List(enum.DLCGameTypes), userID, bun.List(enum.BeatenPlayStatusStrings()),
-		bun.List(unfinishedDLCStatuses), "unfinished-dlc",
+		bun.List(enum.DLCGameTypes), userID, "unfinished-dlc",
 	).Scan(ctx, &items)
 	return items, err
 }

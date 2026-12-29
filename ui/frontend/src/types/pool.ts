@@ -14,6 +14,10 @@ export interface PoolListItem {
 /** A single faceted filter card. Mirrors internal/filter/pool.go FilterCard. */
 export interface FilterCard extends AchievementFacets {
   play_status?: string[];
+  engagement?: string[];
+  completion_type?: string[];
+  completion_status?: string[];
+  mastery?: string[];
   genre?: string[];
   theme?: string[];
   tag?: string[];

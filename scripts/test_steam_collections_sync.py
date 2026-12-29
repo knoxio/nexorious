@@ -43,9 +43,11 @@ def _row(cid, name, version, ids):
     }]
 
 
-def _api_game(gid, status="not_started"):
+def _api_game(gid, status="not_started", engagement="unknown", completion="unknown", completion_type="unclassified", mastery=None, retired=False, wishlisted=False):
     return {"id": gid, "play_status": status, "hours_played": 100,
-            "achievement_progress": {"percent": 100}, "platforms": []}
+            "achievement_progress": {"percent": 100}, "platforms": [],
+            "engagement": engagement, "completion_status": completion, "completion_type": completion_type,
+            "mastery": mastery, "retired": retired, "is_wishlisted": wishlisted}
 
 
 def _page(games, page=1, total=None):
@@ -109,9 +111,13 @@ def _responses():
         },
         ("/api/user-games", query(page=1, per_page=500, pool=_POOL)): _page(suggestions, total=501),
         ("/api/user-games", query(page=2, per_page=500, pool=_POOL)): _page([_api_game(_GAME_D)], 2, 501),
-        ("/api/user-games", query(page=1, per_page=500, play_status="completed")): _page(
-            [_api_game(_GAME_A, "completed"), _api_game(_NON_STEAM, "completed")]
-        ),
+        ("/api/user-games", query(page=1, per_page=500)): _page([
+            _api_game(_GAME_A, "completed", engagement="playing", completion="completed"),
+            _api_game(_GAME_B, "in_progress", engagement="active", completion="incomplete", mastery="expert"),
+            _api_game(_GAME_C, "in_progress", engagement="parked", completion_type="open_ended"),
+            _api_game(_GAME_D, "not_started", engagement="unknown"),
+            _api_game(_NON_STEAM, "completed", completion="completed"),
+        ]),
     }
 
 
@@ -123,24 +129,62 @@ class ApiTests(unittest.TestCase):
             _collection(_POOL, "Dynamic pool", [11, 12, 22, 33, 44, 45, 99]),
             _collection(_OTHER_POOL, "Manual pool", [44, 45]),
             _collection("completed", "Completed", [11, 12]),
+            _collection("playing", "Playing", [11, 12]),
+            _collection("active", "Active", [11, 12, 22]),
         ])
         self.assertIn(("/api/user-games", {"per_page": 500, "page": 2, "pool": _POOL}), api.calls)
-        self.assertIn(("/api/user-games", {"per_page": 500, "page": 1, "play_status": "completed"}), api.calls)
+        self.assertIn(("/api/user-games", {"per_page": 500, "page": 1}), api.calls)
         self.assertFalse(any(query.get("pool") == _OTHER_POOL for _, query in api.calls))
 
-    def test_completion_filter_mismatch_fails_even_at_full_achievement_progress(self):
-        responses = _responses()
-        key = ("/api/user-games", (("page", 1), ("per_page", 500), ("play_status", "completed")))
-        responses[key] = _page([_api_game(_GAME_B)])
-        with self.assertRaisesRegex(sync._SyncError, "completion_filter"):
-            sync._fetch_plan(_ApiFixture(responses), {}, {})
+    def test_status_groups_are_independent_and_only_use_explicit_completion(self):
+        api = _ApiFixture(_responses())
+        plan = sync._fetch_plan(api, {}, {}, status_collections=tuple(sync._STATUS_NAMES))
+        groups = {collection["name"]: collection["added"] for collection in plan}
+        self.assertEqual(groups["Completed"], [11, 12])
+        self.assertEqual(groups["Expert"], [22])
+        self.assertEqual(groups["Open-ended"], [33])
+        self.assertEqual(groups["Parked"], [33])
+        self.assertEqual(groups["Unplayed"], [])
+        self.assertEqual(groups["Playing"], [11, 12])
+        self.assertEqual(groups["Active"], [11, 12, 22])
 
-    def test_empty_completion_result_produces_empty_collection(self):
+    def test_status_response_missing_or_invalid_fields_fails_closed(self):
+        key = ("/api/user-games", (("page", 1), ("per_page", 500)))
+        for invalid in (
+            {"id": _GAME_B, "play_status": "completed", "platforms": []},
+            {**_api_game(_GAME_B), "engagement": "unknown", "retired": True},
+            {**_api_game(_GAME_B), "completion_status": "maybe"},
+        ):
+            with self.subTest(invalid=invalid):
+                responses = _responses()
+                responses[key] = _page([invalid])
+                with self.assertRaisesRegex(sync._SyncError, "status_response"):
+                    sync._fetch_plan(_ApiFixture(responses), {}, {})
+
+    def test_status_groups_refresh_with_server_aging_and_no_new_sync(self):
         responses = _responses()
-        key = ("/api/user-games", (("page", 1), ("per_page", 500), ("play_status", "completed")))
+        key = ("/api/user-games", (("page", 1), ("per_page", 500)))
+        initial = sync._fetch_plan(_ApiFixture(responses), {}, {})
+        self.assertEqual(initial[-2]["added"], [11, 12])
+        responses[key]["user_games"][0]["engagement"] = "active"
+        newer = sync._fetch_plan(_ApiFixture(responses), {}, {})
+        self.assertEqual(newer[-2]["added"], [])
+        self.assertEqual(newer[-1]["added"], [11, 12, 22])
+        self.assertEqual(newer[-3]["added"], [11, 12])
+
+    def test_retired_and_wishlist_memberships_and_legacy_status(self):
+        self.assertEqual(sync._status_memberships(_api_game(
+            _GAME_A, "completed", engagement="retired", completion="completed", mastery="expert", retired=True,
+        )), {"completed", "expert", "retired"})
+        self.assertEqual(sync._status_memberships(_api_game(_GAME_B, "completed", engagement="unknown")), set())
+        self.assertEqual(sync._status_memberships(_api_game(_GAME_C, engagement="unplayed", wishlisted=True)), set())
+
+    def test_empty_completion_result_remains_in_plan_to_clear_existing_group(self):
+        responses = _responses()
+        key = ("/api/user-games", (("page", 1), ("per_page", 500)))
         responses[key] = _page([])
         plan = sync._fetch_plan(_ApiFixture(responses), {}, {})
-        self.assertEqual(plan[-1], _collection("completed", "Completed", []))
+        self.assertEqual(plan[-3], _collection("completed", "Completed", []))
 
     def test_pagination_fails_closed_on_duplicate_and_missing_rows(self):
         for games in ([_api_game(_GAME_C)], []):
@@ -179,7 +223,7 @@ class ApiTests(unittest.TestCase):
         )
         plan = sync._fetch_plan(_ApiFixture(responses), {}, {})
         self.assertEqual(plan[0]["added"], [12, 33, 44])
-        self.assertEqual(plan[-1]["added"], [12])
+        self.assertEqual(plan[-3]["added"], [12])
 
     def test_active_sync_defers_before_requesting_external_games(self):
         responses = _responses()
@@ -294,6 +338,18 @@ class SteamTests(unittest.TestCase):
             self.assertEqual((backup / name).read_bytes(), data)
             self.assertEqual((backup / name).stat().st_mode & 0o777, 0o600)
 
+    def test_empty_status_groups_clear_existing_without_creating_new_groups(self):
+        working = _row(sync._PREFIX + "playing", "Playing", 60, [30])
+        disabled = _row(sync._PREFIX + "retired", "Retired", 61, [31])
+        plan = self.plan + [_collection("playing", "Playing", []), _collection("active", "Active", [])]
+        rows, _, changed = sync._transform(self.rows + [working, disabled], [[1, "123"]], [], plan, 333)
+        records = dict(rows)
+        self.assertEqual(json.loads(records[working[0]]["value"])["added"], [])
+        self.assertNotIn("user-collections." + sync._PREFIX + "active", records)
+        self.assertEqual(records[disabled[0]], disabled[1])
+        self.assertIn(working[0], changed)
+        self.assertNotIn(disabled[0], changed)
+
     def test_version_never_below_namespace(self):
         rows, namespaces, pending = sync._transform(self.rows, [[1, "999"]], [], self.plan, 333)
         self.assertEqual(rows[-3][1]["version"], "1000")
@@ -324,7 +380,13 @@ class SteamTests(unittest.TestCase):
         self.assertEqual(len(list(self.state.glob("backup-*"))), 1)
 
     def test_read_only_dry_run(self):
-        self.assertEqual(sync._apply(self.directory, self.state, self.plan, dry_run=True), ("would_apply", 3))
+        preview = []
+        self.assertEqual(sync._apply(self.directory, self.state, self.plan, dry_run=True, preview=preview), ("would_apply", 3))
+        self.assertEqual(preview, [
+            {"collection": "Pool", "added": 2, "removed": 1},
+            {"collection": "Deleted pool", "added": 0, "removed": 1},
+            {"collection": "Completed", "added": 1, "removed": 0},
+        ])
         self.assertEqual(self.read_snapshot(), self.original)
         self.assertEqual(list(self.state.iterdir()), [])
 

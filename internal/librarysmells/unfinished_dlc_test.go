@@ -6,57 +6,56 @@ import (
 )
 
 // seedDLC links gameID to parentID as IGDB game type gameType, and sets the
-// play status and wishlist state of its user game ugID.
-func seedDLC(t *testing.T, ugID string, gameID, parentID int32, gameType int16, status string, wishlisted bool) {
+// completion type, completion status, retirement and wishlist state.
+func seedDLC(t *testing.T, ugID string, gameID, parentID int32, gameType int16, completionType, completionStatus string, retired, wishlisted bool) {
 	t.Helper()
 	ctx := context.Background()
 	if _, err := testDB.NewRaw(`UPDATE games SET igdb_game_type = ?, igdb_parent_game_id = ? WHERE id = ?`,
 		gameType, parentID, gameID).Exec(ctx); err != nil {
 		t.Fatal(err)
 	}
-	setEntry(t, ugID, status, wishlisted)
+	setEntry(t, ugID, completionType, completionStatus, retired, wishlisted)
 }
 
-// setEntry sets the play status and wishlist state of the user game ugID.
-func setEntry(t *testing.T, ugID, status string, wishlisted bool) {
+// setEntry sets a user game’s completion, retirement and wishlist state.
+func setEntry(t *testing.T, ugID, completionType, completionStatus string, retired, wishlisted bool) {
 	t.Helper()
-	if _, err := testDB.NewRaw(`UPDATE user_games SET play_status = ?, is_wishlisted = ? WHERE id = ?`,
-		status, wishlisted, ugID).Exec(context.Background()); err != nil {
+	if _, err := testDB.NewRaw(`UPDATE user_games SET completion_type = ?, completion_status = ?, retired = ?, is_wishlisted = ? WHERE id = ?`,
+		completionType, completionStatus, retired, wishlisted, ugID).Exec(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestDetectUnfinishedDLC_StatusRules(t *testing.T) {
 	cases := []struct {
-		name       string
-		parent     string
-		dlcType    int16
-		dlc        string
-		wishlisted bool
-		flags      bool
+		name                          string
+		parent                        string
+		parentRetired                 bool
+		dlcType                       int16
+		dlcCompletion                 string
+		dlcGoal                       string
+		dlcRetired, wishlisted, flags bool
 	}{
-		{"completed game, in-progress DLC", "completed", 1, "in_progress", false, true},
-		{"mastered game, not-started expansion", "mastered", 2, "not_started", false, true},
-		{"dominated game, shelved DLC", "dominated", 1, "shelved", false, true},
-		{"completed game, unfinished episode", "completed", 6, "not_started", false, false},
-		{"completed game, DLC to replay", "completed", 1, "replay", false, true},
-		{"completed game, completed DLC", "completed", 1, "completed", false, false},
-		{"completed game, dropped DLC", "completed", 1, "dropped", false, false},
-		{"completed game, DLC not interested in", "completed", 1, "not_interested", false, false},
-		{"completed game, wishlisted DLC", "completed", 1, "not_started", true, false},
-		{"completed game, unfinished pack", "completed", 13, "not_started", false, false},
-		{"completed game, unfinished port", "completed", 11, "in_progress", false, false},
-		{"in-progress game, unfinished DLC", "in_progress", 1, "not_started", false, false},
-		{"dropped game, unfinished DLC", "dropped", 1, "not_started", false, false},
+		{"completed game, incomplete DLC", "completed", false, 1, "incomplete", "completable", false, false, true},
+		{"completed game, unclassified expansion", "completed", false, 2, "unknown", "unclassified", false, false, true},
+		{"completed game, unfinished episode", "completed", false, 6, "unknown", "completable", false, false, false},
+		{"completed game, completed DLC", "completed", false, 1, "completed", "completable", false, false, false},
+		{"completed game, retired DLC", "completed", false, 1, "unknown", "completable", true, false, false},
+		{"completed game, open-ended DLC", "completed", false, 1, "unknown", "open_ended", false, false, false},
+		{"completed game, wishlisted DLC", "completed", false, 1, "unknown", "completable", false, true, false},
+		{"completed game, unfinished pack", "completed", false, 13, "unknown", "completable", false, false, false},
+		{"completed game, unfinished port", "completed", false, 11, "incomplete", "completable", false, false, false},
+		{"incomplete game, unfinished DLC", "incomplete", false, 1, "unknown", "completable", false, false, false},
+		{"retired game, unfinished DLC", "completed", true, 1, "unknown", "completable", false, false, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			truncateAllTables(t)
 			userID := seedUser(t)
 			game := seedUserGame(t, userID, 100)
-			setStatus(t, game, tc.parent)
+			setCompletion(t, game, "completable", tc.parent, tc.parentRetired)
 			dlc := seedUserGame(t, userID, 101)
-			seedDLC(t, dlc, 101, 100, tc.dlcType, tc.dlc, tc.wishlisted)
+			seedDLC(t, dlc, 101, 100, tc.dlcType, tc.dlcGoal, tc.dlcCompletion, tc.dlcRetired, tc.wishlisted)
 
 			items, err := detectUnfinishedDLC(context.Background(), testDB, userID)
 			if err != nil {
@@ -79,17 +78,17 @@ func TestDetectUnfinishedDLC_NamesEachUnfinishedDLC(t *testing.T) {
 	ctx := context.Background()
 	userID := seedUser(t)
 	game := seedUserGame(t, userID, 100)
-	setStatus(t, game, "completed")
+	setCompletion(t, game, "completable", "completed", false)
 	b := seedUserGame(t, userID, 102)
-	seedDLC(t, b, 102, 100, 1, "in_progress", false)
+	seedDLC(t, b, 102, 100, 1, "completable", "incomplete", false, false)
 	a := seedUserGame(t, userID, 101)
-	seedDLC(t, a, 101, 100, 2, "not_started", false)
+	seedDLC(t, a, 101, 100, 2, "unclassified", "unknown", false, false)
 	done := seedUserGame(t, userID, 103)
-	seedDLC(t, done, 103, 100, 1, "completed", false)
+	seedDLC(t, done, 103, 100, 1, "completable", "completed", false, false)
 	// Another user's unfinished DLC of the same game is not this user's.
 	other := seedUser(t)
 	otherDLC := seedUserGame(t, other, 104)
-	seedDLC(t, otherDLC, 104, 100, 1, "not_started", false)
+	seedDLC(t, otherDLC, 104, 100, 1, "unclassified", "unknown", false, false)
 
 	items, err := detectUnfinishedDLC(ctx, testDB, userID)
 	if err != nil {

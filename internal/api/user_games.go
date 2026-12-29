@@ -202,14 +202,14 @@ func (h *UserGamesHandler) HandleListUserGames(c *echo.Context) error {
 	}
 
 	// Build filter. With ?pool=:id the pool's saved filter drives the query
-	// (owned + wishlist), AND NOT finished; ad-hoc facet params are not merged
+	// (owned + wishlist), excluding retired games; ad-hoc facet params are not merged
 	// in v1 (sort + pagination are still honoured).
 	poolID := c.QueryParam("pool")
 	fb := filter.NewFilterBuilder()
 	asOf := time.Now().UTC()
 
 	if poolID != "" {
-		isManual, err := h.applyPoolFilter(c.Request().Context(), fb, poolID, userID)
+		isManual, err := h.applyPoolFilter(c.Request().Context(), fb, poolID, userID, time.Now().UTC())
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return apierror.New(apierror.PoolNotFound)
@@ -1313,7 +1313,7 @@ func applyUserGameFacetFiltersAt(fb *filter.FilterBuilder, c *echo.Context, asOf
 }
 
 // applyPoolFilter loads pool poolID's saved filter (owned by userID) and applies
-// it — plus the global finished-status exclusion (NULL stays eligible) — to fb.
+// it along with the global retirement exclusion to fb.
 // It is the single source of truth for the ?pool= branch, shared by
 // HandleListUserGames and HandleListUserGameIDs so the pool list view and "select
 // all matching filter" can never drift on the pool dimension (issue #997).
@@ -1322,7 +1322,7 @@ func applyUserGameFacetFiltersAt(fb *filter.FilterBuilder, c *echo.Context, asOf
 // should return an empty result set rather than every game. A missing pool returns
 // sql.ErrNoRows (caller maps to 404); a malformed stored filter returns a non-nil
 // err (caller maps to 500).
-func (h *UserGamesHandler) applyPoolFilter(ctx context.Context, fb *filter.FilterBuilder, poolID, userID string) (isManual bool, err error) {
+func (h *UserGamesHandler) applyPoolFilter(ctx context.Context, fb *filter.FilterBuilder, poolID, userID string, asOf time.Time) (isManual bool, err error) {
 	// Scan the nullable jsonb column into *string: a NULL filter yields nil
 	// (a pure manual pool); a stored filter yields its JSON text.
 	var rawStr *string
@@ -1338,10 +1338,9 @@ func (h *UserGamesHandler) applyPoolFilter(ctx context.Context, fb *filter.Filte
 	if err != nil {
 		return false, err
 	}
-	filter.ApplyPoolFilter(fb, pf)
+	filter.ApplyPoolFilter(fb, pf, asOf)
 	fb.AddWhere(func(q *bun.SelectQuery) *bun.SelectQuery {
-		return q.Where("(ug.play_status IS NULL OR ug.play_status NOT IN (?))",
-			bun.List(enum.FinishedPlayStatusStrings()))
+		return q.Where("NOT ug.retired")
 	})
 	return false, nil
 }
@@ -1358,7 +1357,7 @@ func (h *UserGamesHandler) HandleListUserGameIDs(c *echo.Context) error {
 	// HandleListUserGames; otherwise apply the ad-hoc facet params.
 	fb := filter.NewFilterBuilder()
 	if poolID := c.QueryParam("pool"); poolID != "" {
-		isManual, err := h.applyPoolFilter(ctx, fb, poolID, userID)
+		isManual, err := h.applyPoolFilter(ctx, fb, poolID, userID, time.Now().UTC())
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return apierror.New(apierror.PoolNotFound)

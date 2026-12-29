@@ -4,12 +4,16 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/uptrace/bun"
 
 	"github.com/drzero42/nexorious/internal/dbutil"
+	"github.com/drzero42/nexorious/internal/enum"
 )
 
 // PoolFilter is a pool's saved filter: an ordered list of faceted cards
@@ -22,6 +26,10 @@ type PoolFilter struct {
 // within a card; multiple values within a single facet OR together.
 type FilterCard struct {
 	PlayStatus        PlayStatusFilter `json:"play_status,omitempty"`
+	Engagement        []string         `json:"engagement,omitempty"`
+	CompletionType    []string         `json:"completion_type,omitempty"`
+	CompletionStatus  []string         `json:"completion_status,omitempty"`
+	Mastery           []string         `json:"mastery,omitempty"`
 	Genre             []string         `json:"genre,omitempty"`
 	Theme             []string         `json:"theme,omitempty"`
 	Tag               []string         `json:"tag,omitempty"`
@@ -82,13 +90,51 @@ func ParsePoolFilter(raw []byte) (PoolFilter, error) {
 		}
 		return PoolFilter{}, err
 	}
+	for _, card := range pf.Filters {
+		if err := card.validateStatusFacets(); err != nil {
+			return PoolFilter{}, err
+		}
+	}
 	return pf, nil
+}
+
+func (c FilterCard) statusParams() url.Values {
+	return url.Values{
+		"engagement":        c.Engagement,
+		"completion_type":   c.CompletionType,
+		"completion_status": c.CompletionStatus,
+		"mastery":           c.Mastery,
+	}
+}
+
+func (c FilterCard) validateStatusFacets() error {
+	for _, facet := range []struct {
+		key     string
+		values  []string
+		allowed []string
+	}{
+		{"engagement", c.Engagement, enum.AllEngagements()},
+		{"completion_type", c.CompletionType, enum.AllCompletionTypes()},
+		{"completion_status", c.CompletionStatus, enum.AllCompletionStatuses()},
+		{"mastery", c.Mastery, enum.AllMasteryLevels()},
+	} {
+		for _, value := range facet.values {
+			if !slices.Contains(facet.allowed, value) {
+				return fmt.Errorf("invalid %s value %q", facet.key, value)
+			}
+		}
+	}
+	return nil
 }
 
 // HasFacets reports whether the card constrains at least one facet. An empty
 // card (no facets) is rejected at pool create/update time.
 func (c FilterCard) HasFacets() bool {
 	return len(c.PlayStatus) > 0 ||
+		len(c.Engagement) > 0 ||
+		len(c.CompletionType) > 0 ||
+		len(c.CompletionStatus) > 0 ||
+		len(c.Mastery) > 0 ||
 		len(c.Genre) > 0 ||
 		len(c.Theme) > 0 ||
 		len(c.Tag) > 0 ||
@@ -117,9 +163,9 @@ func (c FilterCard) needsPlatformsJoin() bool {
 
 // ApplyPoolFilter applies the OR-of-cards predicate: (card1) OR (card2) OR …,
 // where each card is the AND of its facet predicates. Required JOINs are
-// registered once. The global finished-status exclusion is applied by the
-// caller, OUTSIDE this function — it is never stored in a card.
-func ApplyPoolFilter(fb *FilterBuilder, pf PoolFilter) {
+// registered once. The caller supplies a shared evaluation instant for
+// engagement. The global retirement exclusion is applied outside this function.
+func ApplyPoolFilter(fb *FilterBuilder, pf PoolFilter, asOf time.Time) {
 	if len(pf.Filters) == 0 {
 		return
 	}
@@ -138,7 +184,7 @@ func ApplyPoolFilter(fb *FilterBuilder, pf PoolFilter) {
 		return q.WhereGroup(" AND ", func(q *bun.SelectQuery) *bun.SelectQuery {
 			for _, c := range pf.Filters {
 				q = q.WhereGroup(" OR ", func(q *bun.SelectQuery) *bun.SelectQuery {
-					return applyCardPredicates(q, c)
+					return applyCardPredicates(q, c, asOf)
 				})
 			}
 			return q
@@ -149,8 +195,11 @@ func ApplyPoolFilter(fb *FilterBuilder, pf PoolFilter) {
 // applyCardPredicates ANDs one card's facet predicates onto q. Multi-value
 // facets OR their values inside an AND-attached group, mirroring the standalone
 // Apply* helpers in criteria.go.
-func applyCardPredicates(q *bun.SelectQuery, c FilterCard) *bun.SelectQuery {
+func applyCardPredicates(q *bun.SelectQuery, c FilterCard, asOf time.Time) *bun.SelectQuery {
 	q = orIn(q, "ug.play_status", c.PlayStatus)
+	statusFilters := NewFilterBuilder()
+	ApplyGameStatusFacets(statusFilters, c.statusParams(), asOf)
+	q = statusFilters.Apply(q)
 	if c.IsLoved != nil {
 		q = q.Where("ug.is_loved = ?", *c.IsLoved)
 	}

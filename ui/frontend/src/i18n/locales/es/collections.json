@@ -100,7 +100,7 @@
       "gameMode": "Modo de juego",
       "perspective": "Perspectiva",
       "tag": "Etiqueta",
-      "playStatus": "Estado de juego"
+      "playStatus": "Estado de juego anterior"
     },
     "ratingMin": "Valoración mín.",
     "ratingMax": "Valoración máx.",
@@ -258,18 +258,6 @@
       "invalid-storefront-for-platform": {
         "title": "Tienda no válida para la plataforma",
         "description": "Este juego tiene una plataforma y una tienda que no encajan (como un juego de PlayStation en Steam)."
-      },
-      "played-but-not-started": {
-        "title": "Jugado pero \"sin empezar\"",
-        "description": "Marcado como sin empezar, pero ya tiene tiempo de juego registrado."
-      },
-      "in-progress-untouched": {
-        "title": "En curso pero sin jugar",
-        "description": "Marcado como en curso, pero no tiene tiempo de juego registrado."
-      },
-      "achievements-complete-not-dominated": {
-        "title": "100 % de logros, pero no \"Completado al 100 %\"",
-        "description": "Desbloqueaste todos los logros, pero este juego no está marcado como \"Completado al 100 %\"."
       },
       "unrated-after-finishing": {
         "title": "Sin valorar tras completarlo",

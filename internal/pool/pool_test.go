@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/drzero42/nexorious/internal/apierror"
-	"github.com/drzero42/nexorious/internal/enum"
 )
 
 func TestNormalizeFilter(t *testing.T) {
@@ -222,25 +221,5 @@ func TestLeaveAllPools(t *testing.T) {
 	}
 	if m1, m2 := members(t, p1), members(t, p2); len(m1) != 1 || len(m2) != 0 {
 		t.Errorf("members = %v / %v, want only the other game left", m1, m2)
-	}
-}
-
-func TestBecomesFinished(t *testing.T) {
-	cases := []struct {
-		from, to enum.PlayStatus
-		want     bool
-	}{
-		{enum.PlayStatusInProgress, enum.PlayStatusCompleted, true},
-		{"", enum.PlayStatusDropped, true},
-		{enum.PlayStatusReplay, enum.PlayStatusMastered, true},
-		{enum.PlayStatusCompleted, enum.PlayStatusMastered, false},
-		{enum.PlayStatusCompleted, enum.PlayStatusCompleted, false},
-		{enum.PlayStatusCompleted, enum.PlayStatusReplay, false},
-		{enum.PlayStatusNotStarted, enum.PlayStatusInProgress, false},
-	}
-	for _, tc := range cases {
-		if got := BecomesFinished(tc.from, tc.to); got != tc.want {
-			t.Errorf("BecomesFinished(%q, %q) = %v, want %v", tc.from, tc.to, got, tc.want)
-		}
 	}
 }

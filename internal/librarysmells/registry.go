@@ -11,11 +11,8 @@
 // requested games are still flagged, then fixes them through internal/usergame.
 // The API serves library health at /api/library/smells.
 //
-// A check must not infer a terminal status from play time: the removed
-// beat-but-not-marked check (hours_played ≥ howlongtobeat_main → completed)
-// misfired on co-op, replayed and idle-inflated games, and its fix took them
-// out of pools (#1145). Every achievement unlocked is a strong enough signal
-// (achievements-complete-not-dominated, #1930).
+// Activity, achievement progress and completion are independent. Checks
+// never infer or write a completion or mastery decision from measured data.
 package librarysmells
 
 import (
@@ -104,9 +101,6 @@ func Registry() []Check {
 		missingOwnershipCheck,
 		impossibleAcquiredDateCheck,
 		invalidStorefrontCheck,
-		playedButNotStartedCheck,
-		inProgressUntouchedCheck,
-		achievementsCompleteCheck,
 		unratedAfterBeatingCheck,
 		unfinishedDLCCheck,
 		storeDisagreesWithMatchCheck,

@@ -8,10 +8,10 @@ describe('library-health-prefs', () => {
   });
 
   it('saveExpandedChecks writes a JSON array under the versioned key', () => {
-    saveExpandedChecks(['wishlisted-yet-owned', 'played-but-not-started']);
+    saveExpandedChecks(['wishlisted-yet-owned', 'unrated-after-finishing']);
     expect(sessionStorageMock.setItem).toHaveBeenCalledWith(
       'nexorious:library-health-expanded:v1',
-      JSON.stringify(['wishlisted-yet-owned', 'played-but-not-started']),
+      JSON.stringify(['wishlisted-yet-owned', 'unrated-after-finishing']),
     );
   });
 

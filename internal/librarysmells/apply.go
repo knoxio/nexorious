@@ -5,7 +5,6 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"github.com/drzero42/nexorious/internal/enum"
 	"github.com/drzero42/nexorious/internal/usergame"
 )
 
@@ -42,25 +41,6 @@ func flaggedIDSet(items []FlaggedItem) map[string]bool {
 	return m
 }
 
-func applyStatus(
-	ctx context.Context, db *bun.DB, userID string, ids []string,
-	status enum.PlayStatus, detect func(context.Context, *bun.DB, string) ([]FlaggedItem, error),
-) (applied, skipped int, err error) {
-	subset, skipped, err := revalidate(ctx, db, userID, ids, detect)
-	if err != nil {
-		return 0, 0, err
-	}
-	if len(subset) == 0 {
-		return 0, skipped, nil
-	}
-	n, err := usergame.SetPlayStatusBulk(ctx, db, usergame.BulkStatusParams{
-		UserID:      userID,
-		UserGameIDs: subset,
-		PlayStatus:  status,
-	})
-	return n, skipped, err
-}
-
 func applyClearWishlist(ctx context.Context, db *bun.DB, userID string, ids []string) (applied, skipped int, err error) {
 	subset, skipped, err := revalidate(ctx, db, userID, ids, detectWishlistedYetOwned)
 	if err != nil {
@@ -71,16 +51,4 @@ func applyClearWishlist(ctx context.Context, db *bun.DB, userID string, ids []st
 	}
 	n, err := usergame.ClearWishlist(ctx, db, userID, subset)
 	return n, skipped, err
-}
-
-func applyPlayedButNotStarted(ctx context.Context, db *bun.DB, userID string, ids []string) (int, int, error) {
-	return applyStatus(ctx, db, userID, ids, enum.PlayStatusInProgress, detectPlayedButNotStarted)
-}
-
-func applyInProgressUntouched(ctx context.Context, db *bun.DB, userID string, ids []string) (int, int, error) {
-	return applyStatus(ctx, db, userID, ids, enum.PlayStatusNotStarted, detectInProgressUntouched)
-}
-
-func applyAchievementsComplete(ctx context.Context, db *bun.DB, userID string, ids []string) (int, int, error) {
-	return applyStatus(ctx, db, userID, ids, enum.PlayStatusDominated, detectAchievementsComplete)
 }

@@ -6,8 +6,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/uptrace/bun"
-
-	"github.com/drzero42/nexorious/internal/enum"
 )
 
 // AddMember adds the user's game to the user's pool as a Candidate. Adding a
@@ -133,20 +131,13 @@ func SetQueue(ctx context.Context, idb bun.IDB, userID, poolID string, ids []str
 }
 
 // LeaveAllPools removes the game from every pool. internal/usergame calls it
-// inside its transaction when the game's play status changes from a
-// non-Finished status to a Finished one; the gaps it leaves in a Queue are
-// closed by the next SetQueue.
+// inside its transaction when the game is explicitly retired. The gaps it
+// leaves in a Queue are closed by the next SetQueue.
 func LeaveAllPools(ctx context.Context, idb bun.IDB, userGameID string) error {
 	if _, err := idb.NewRaw(`DELETE FROM pool_games WHERE user_game_id = ?`, userGameID).Exec(ctx); err != nil {
 		return fmt.Errorf("leave all pools: %w", err)
 	}
 	return nil
-}
-
-// BecomesFinished reports whether a play-status change from one status to another is
-// the transition that takes a game out of every pool.
-func BecomesFinished(from, to enum.PlayStatus) bool {
-	return !from.Finished() && to.Finished()
 }
 
 // countDistinct counts the distinct values of s.
