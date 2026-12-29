@@ -3,6 +3,8 @@ package usergame
 import (
 	"context"
 	"errors"
+	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -12,6 +14,19 @@ import (
 	"github.com/drzero42/nexorious/internal/db/models"
 	"github.com/drzero42/nexorious/internal/enum"
 )
+
+type migrationAuditRow struct {
+	Phase                string
+	LegacyStatus         string
+	Games                int
+	Completed            int
+	CompletedWithoutDate int
+	Expert               int
+	Retired              int
+	RetiredWithoutDate   int
+	Unclassified         int
+	ReviewLegacy         int
+}
 
 func TestIndependentStatusMigrationPreservesLegacyClaims(t *testing.T) {
 	truncateAllTables(t)
@@ -29,13 +44,34 @@ func TestIndependentStatusMigrationPreservesLegacyClaims(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	audit, err := os.ReadFile("../../scripts/game-status-migration-audit.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
 	rollback := errors.New("rollback migration test")
 	err = testDB.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if _, err := tx.ExecContext(ctx, string(down)); err != nil {
 			return err
 		}
+		var expected []migrationAuditRow
+		if err := tx.NewRaw(string(audit)).Scan(ctx, &expected); err != nil {
+			return err
+		}
+		for i := range expected {
+			if expected[i].Phase != "expected" {
+				t.Fatalf("before migration audit phase: %+v", expected[i])
+			}
+			expected[i].Phase = "observed"
+		}
 		if _, err := tx.ExecContext(ctx, string(up)); err != nil {
 			return err
+		}
+		var observed []migrationAuditRow
+		if err := tx.NewRaw(string(audit)).Scan(ctx, &observed); err != nil {
+			return err
+		}
+		if !slices.Equal(expected, observed) || len(observed) != len(enum.AllPlayStatuses()) {
+			t.Fatalf("migration audit mismatch: expected %+v, observed %+v", expected, observed)
 		}
 		var games []models.UserGame
 		if err := tx.NewSelect().Model(&games).Where("user_id = ?", user).Scan(ctx); err != nil {
