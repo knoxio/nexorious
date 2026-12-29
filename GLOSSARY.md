@@ -270,27 +270,25 @@ _Avoid_: favorite, favourite, starred
 A label of the user's own choosing, attached to Games. Deleting a Tag leaves the Games alone.
 _Avoid_: label, category
 
-## Play status
+## Game status
 
-**Play status**:
-Where the user is with a Game: Not Started, In Progress, Completed, Mastered, Dominated, Shelved, Dropped, Not Interested, or Replaying. A Game has one play status, whatever its Copies.
-_Avoid_: progress, state
+**Engagement**:
+A Game's current relationship to the user's play activity, derived from credible play history across Copies. Playing, Active, Recently Played and Parked use elapsed time since play. Played Previously, Unplayed and Unknown distinguish undated or missing evidence. Retirement overrides the derived label.
 
-**Not Interested**:
-The play status of a Game the user owns but never means to play. Unlike Dropped, the user never started it; unlike Not Started, it is not waiting to be played.
-_Avoid_: junked, won't play, ignored (an Ignore in Library health), skipped (a Skip in a sync), dismissed
+**Retired**:
+A Game the user has explicitly set aside indefinitely. Retirement removes the Game from its Pools and excludes it from Suggestions and discovery. A user can restore it without losing play history, completion or mastery.
 
-**Replaying**:
-The play status of a Game the user is playing through again, after beating it before. It means a replay in progress, not a plan to replay: a game the user means to replay goes in a pool. When the replay ends, the game goes back to the Beaten status it had.
-_Avoid_: replay (as a status name), want to replay
+**Completion type**:
+Whether a Game has an intended finish line: Unclassified, Completable, or Open-ended.
 
-**Finished**:
-A game whose play status means the user has no further plans to play it: Completed, Mastered, Dominated, Dropped, or Not Interested. A game leaves every pool when it becomes Finished; the user can still add a Finished game to a pool to plan playing it again.
-_Avoid_: ended (a Job's state), terminal, done
+**Completion status**:
+The user's explicit statement about reaching a Game's intended goal: Unknown, Incomplete, or Completed. A Game can be Completed and still actively played.
 
-**Beaten**:
-A Finished game the user played through: Completed, Mastered, or Dominated, but not Dropped or Not Interested.
-_Avoid_: finished (also includes Dropped and Not Interested), completed (one of the three statuses)
+**Mastery**:
+The user's optional self-assessment of expertise in a Game: Unfamiliar, Familiar, Proficient, or Expert. It is independent of Completion status and Achievement progress.
+
+**Legacy play status**:
+The nine original play statuses retained for compatibility and migration review. Completed, Mastered and Dominated are preserved as historical completion claims; Dropped and Not Interested preserve exclusion. Replaying represents past play, with completion determined by independent evidence.
 
 ## Planning
 
@@ -307,7 +305,7 @@ A game in a pool that is not in its Queue yet. Promoting it places it in the Que
 _Avoid_: candidate for any other meaning (an ambiguous name's possible matches, IGDB games offered in match review)
 
 **Suggestion**:
-A game from the user's library or wishlist that matches a pool's filter but is not in the pool yet. Finished games are never Suggestions.
+A game from the user's library or wishlist that matches a pool's filter but is not in the pool yet. Retired games are never Suggestions.
 _Avoid_: match, recommendation
 
 ## Notifications

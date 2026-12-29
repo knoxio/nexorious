@@ -209,7 +209,7 @@ func (h *UserGamesHandler) HandleListUserGames(c *echo.Context) error {
 	asOf := time.Now().UTC()
 
 	if poolID != "" {
-		isManual, err := h.applyPoolFilter(c.Request().Context(), fb, poolID, userID, time.Now().UTC())
+		isManual, err := h.applyPoolFilter(c.Request().Context(), fb, poolID, userID, asOf)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return apierror.New(apierror.PoolNotFound)
@@ -223,7 +223,7 @@ func (h *UserGamesHandler) HandleListUserGames(c *echo.Context) error {
 				Total:     0, Page: page, PerPage: perPage, Pages: 1,
 			})
 		}
-	} else if err := applyUserGameFacetFiltersAt(fb, c, asOf); err != nil {
+	} else if err := applyUserGameFacetFilters(fb, c, asOf); err != nil {
 		return err
 	}
 	onePerGame := poolID == "" && c.QueryParam("one_per_game") == "true"
@@ -1254,11 +1254,7 @@ func validPlayStatusParams(c *echo.Context) []string {
 // HandleListUserGameIDs so the list view and "select all matching filter"
 // can never drift on a facet again (issue #969). It returns the coded error
 // of an invalid achievement filter, the only facet that refuses bad input.
-func applyUserGameFacetFilters(fb *filter.FilterBuilder, c *echo.Context) error {
-	return applyUserGameFacetFiltersAt(fb, c, time.Now().UTC())
-}
-
-func applyUserGameFacetFiltersAt(fb *filter.FilterBuilder, c *echo.Context, asOf time.Time) error {
+func applyUserGameFacetFilters(fb *filter.FilterBuilder, c *echo.Context, asOf time.Time) error {
 	achievements, err := filter.ParseAchievementFilter(c.QueryParam)
 	if err != nil {
 		return err
@@ -1356,8 +1352,9 @@ func (h *UserGamesHandler) HandleListUserGameIDs(c *echo.Context) error {
 	// With ?pool=:id the pool's saved filter drives the id set, mirroring
 	// HandleListUserGames; otherwise apply the ad-hoc facet params.
 	fb := filter.NewFilterBuilder()
+	asOf := time.Now().UTC()
 	if poolID := c.QueryParam("pool"); poolID != "" {
-		isManual, err := h.applyPoolFilter(ctx, fb, poolID, userID, time.Now().UTC())
+		isManual, err := h.applyPoolFilter(ctx, fb, poolID, userID, asOf)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return apierror.New(apierror.PoolNotFound)
@@ -1369,7 +1366,7 @@ func (h *UserGamesHandler) HandleListUserGameIDs(c *echo.Context) error {
 			return c.JSON(http.StatusOK, UserGameIDsResponse{IDs: []string{}})
 		}
 	} else {
-		if err := applyUserGameFacetFilters(fb, c); err != nil {
+		if err := applyUserGameFacetFilters(fb, c, asOf); err != nil {
 			return err
 		}
 		// Select-all reaches only the entries the list shows (#2018).
