@@ -15,15 +15,21 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/drzero42/nexorious/internal/activity"
 	"github.com/drzero42/nexorious/internal/enum"
 )
 
 // Entry is the user's library entry for a game: in the library or on the
 // wishlist.
 type Entry struct {
-	UserGameID   string          `json:"user_game_id"`
-	PlayStatus   enum.PlayStatus `json:"play_status"`
-	IsWishlisted bool            `json:"is_wishlisted"`
+	UserGameID       string                `json:"user_game_id"`
+	PlayStatus       enum.PlayStatus       `json:"play_status"`
+	IsWishlisted     bool                  `json:"is_wishlisted"`
+	Engagement       enum.Engagement       `json:"engagement"`
+	CompletionType   enum.CompletionType   `json:"completion_type"`
+	CompletionStatus enum.CompletionStatus `json:"completion_status"`
+	Mastery          *enum.Mastery         `json:"mastery"`
+	Retired          bool                  `json:"retired"`
 }
 
 // DLC is one DLC of a game that the user has added.
@@ -67,29 +73,40 @@ type gameRow struct {
 
 // dlcRow is one of the user's entries for a DLC of the game asked about.
 type dlcRow struct {
-	UserGameID   string     `bun:"user_game_id"`
-	PlayStatus   string     `bun:"play_status"`
-	IsWishlisted bool       `bun:"is_wishlisted"`
-	GameID       int32      `bun:"game_id"`
-	Title        string     `bun:"title"`
-	CoverArtURL  *string    `bun:"cover_art_url"`
-	ReleaseDate  *time.Time `bun:"release_date"`
-	GameType     *int16     `bun:"igdb_game_type"`
-	Platforms    []string   `bun:"platforms,array"`
+	UserGameID       string                `bun:"user_game_id"`
+	PlayStatus       string                `bun:"play_status"`
+	IsWishlisted     bool                  `bun:"is_wishlisted"`
+	Engagement       enum.Engagement       `bun:"engagement"`
+	CompletionType   enum.CompletionType   `bun:"completion_type"`
+	CompletionStatus enum.CompletionStatus `bun:"completion_status"`
+	Mastery          *enum.Mastery         `bun:"mastery"`
+	Retired          bool                  `bun:"retired"`
+	GameID           int32                 `bun:"game_id"`
+	Title            string                `bun:"title"`
+	CoverArtURL      *string               `bun:"cover_art_url"`
+	ReleaseDate      *time.Time            `bun:"release_date"`
+	GameType         *int16                `bun:"igdb_game_type"`
+	Platforms        []string              `bun:"platforms,array"`
 }
 
 // parentRow is the parent game's own games row and the user's entry for it;
 // every column is nil when neither exists.
 type parentRow struct {
-	Title        *string `bun:"title"`
-	UserGameID   *string `bun:"user_game_id"`
-	PlayStatus   *string `bun:"play_status"`
-	IsWishlisted *bool   `bun:"is_wishlisted"`
+	Title            *string                `bun:"title"`
+	UserGameID       *string                `bun:"user_game_id"`
+	PlayStatus       *string                `bun:"play_status"`
+	IsWishlisted     *bool                  `bun:"is_wishlisted"`
+	Engagement       *enum.Engagement       `bun:"engagement"`
+	CompletionType   *enum.CompletionType   `bun:"completion_type"`
+	CompletionStatus *enum.CompletionStatus `bun:"completion_status"`
+	Mastery          *enum.Mastery          `bun:"mastery"`
+	Retired          *bool                  `bun:"retired"`
 }
 
 // ForUserGame returns the DLC and parent of the game of userID's user game
 // userGameID. It returns sql.ErrNoRows when the user has no such user game.
 func ForUserGame(ctx context.Context, db bun.IDB, userID, userGameID string) (Related, error) {
+	asOf := time.Now().UTC()
 	var g gameRow
 	if err := db.NewRaw(
 		`SELECT g.id, g.igdb_game_type, g.igdb_parent_game_id, g.igdb_parent_game_title,
@@ -102,14 +119,15 @@ func ForUserGame(ctx context.Context, db bun.IDB, userID, userGameID string) (Re
 
 	var rows []dlcRow
 	if err := db.NewRaw(
-		`SELECT ug.id AS user_game_id, ug.play_status, ug.is_wishlisted, g.id AS game_id, g.title,
-		        g.cover_art_url, g.release_date, g.igdb_game_type,
+		`SELECT ug.id AS user_game_id, ug.play_status, ug.is_wishlisted,
+		        `+activity.EngagementSQL+` AS engagement, ug.completion_type, ug.completion_status, ug.mastery, ug.retired,
+		        g.id AS game_id, g.title, g.cover_art_url, g.release_date, g.igdb_game_type,
 		        ARRAY(SELECT DISTINCT ugp.platform FROM user_game_platforms ugp
 		              WHERE ugp.user_game_id = ug.id ORDER BY ugp.platform) AS platforms
 		 FROM user_games ug JOIN games g ON g.id = ug.game_id
 		 WHERE ug.user_id = ? AND g.igdb_parent_game_id = ? AND g.igdb_game_type IN (?)
 		 ORDER BY g.release_date NULLS LAST, g.title, g.id`,
-		userID, g.ID, bun.List(enum.DLCGameTypes),
+		asOf, userID, g.ID, bun.List(enum.DLCGameTypes),
 	).Scan(ctx, &rows); err != nil {
 		return Related{}, fmt.Errorf("load DLC of game %d: %w", g.ID, err)
 	}
@@ -118,13 +136,17 @@ func ForUserGame(ctx context.Context, db bun.IDB, userID, userGameID string) (Re
 		out.DLC = append(out.DLC, DLC{
 			IgdbID: r.GameID, Title: r.Title, CoverArtURL: r.CoverArtURL,
 			ReleaseDate: isoDate(r.ReleaseDate), GameType: r.GameType,
-			Library:   Entry{UserGameID: r.UserGameID, PlayStatus: enum.PlayStatus(r.PlayStatus), IsWishlisted: r.IsWishlisted},
+			Library: Entry{
+				UserGameID: r.UserGameID, PlayStatus: enum.PlayStatus(r.PlayStatus), IsWishlisted: r.IsWishlisted,
+				Engagement: r.Engagement, CompletionType: r.CompletionType, CompletionStatus: r.CompletionStatus,
+				Mastery: r.Mastery, Retired: r.Retired,
+			},
 			Platforms: append([]string{}, r.Platforms...),
 		})
 	}
 
 	if g.ParentID != nil && g.Type != nil && enum.IsDLCGameType(*g.Type) {
-		p, err := parent(ctx, db, userID, *g.ParentID, g.ParentTitle)
+		p, err := parent(ctx, db, userID, *g.ParentID, g.ParentTitle, asOf)
 		if err != nil {
 			return Related{}, err
 		}
@@ -135,14 +157,16 @@ func ForUserGame(ctx context.Context, db bun.IDB, userID, userGameID string) (Re
 
 // parent returns the parent game id, named by its own games row or else by
 // storedTitle, with userID's entry for it.
-func parent(ctx context.Context, db bun.IDB, userID string, id int32, storedTitle *string) (*Parent, error) {
+func parent(ctx context.Context, db bun.IDB, userID string, id int32, storedTitle *string, asOf time.Time) (*Parent, error) {
 	var r parentRow
 	if err := db.NewRaw(
 		`SELECT (SELECT title FROM games WHERE id = ?) AS title,
-		        ug.id AS user_game_id, ug.play_status, ug.is_wishlisted
+		        ug.id AS user_game_id, ug.play_status, ug.is_wishlisted,
+		        CASE WHEN ug.id IS NOT NULL THEN `+activity.EngagementSQL+` END AS engagement,
+		        ug.completion_type, ug.completion_status, ug.mastery, ug.retired
 		 FROM (SELECT 1) one
 		 LEFT JOIN user_games ug ON ug.game_id = ? AND ug.user_id = ?`,
-		id, id, userID,
+		id, asOf, id, userID,
 	).Scan(ctx, &r); err != nil {
 		return nil, fmt.Errorf("load parent game %d: %w", id, err)
 	}
@@ -151,7 +175,11 @@ func parent(ctx context.Context, db bun.IDB, userID string, id int32, storedTitl
 		p.Title = r.Title
 	}
 	if r.UserGameID != nil {
-		p.Library = &Entry{UserGameID: *r.UserGameID, PlayStatus: enum.PlayStatus(*r.PlayStatus), IsWishlisted: *r.IsWishlisted}
+		p.Library = &Entry{
+			UserGameID: *r.UserGameID, PlayStatus: enum.PlayStatus(*r.PlayStatus), IsWishlisted: *r.IsWishlisted,
+			Engagement: *r.Engagement, CompletionType: *r.CompletionType, CompletionStatus: *r.CompletionStatus,
+			Mastery: r.Mastery, Retired: *r.Retired,
+		}
 	}
 	return p, nil
 }
