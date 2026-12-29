@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -16,21 +17,28 @@ import (
 
 // gameBrief is the concise list projection (human fields + id for chaining).
 type gameBrief struct {
-	ID         string   `json:"id"`
-	Title      string   `json:"title"`
-	PlayStatus string   `json:"play_status,omitempty"`
-	Rating     *int     `json:"rating,omitempty"`
-	Hours      float64  `json:"hours_played"`
-	Wishlist   bool     `json:"wishlist"`
-	Platforms  []string `json:"platforms,omitempty"`
-	Tags       []string `json:"tags,omitempty"`
+	ID               string     `json:"id"`
+	Title            string     `json:"title"`
+	PlayStatus       string     `json:"play_status,omitempty"`
+	Engagement       string     `json:"engagement,omitempty"`
+	LastPlayedAt     *time.Time `json:"last_played_at"`
+	CompletionType   string     `json:"completion_type,omitempty"`
+	CompletionStatus string     `json:"completion_status,omitempty"`
+	Mastery          *string    `json:"mastery"`
+	Retired          bool       `json:"retired"`
+	Rating           *int       `json:"rating,omitempty"`
+	Hours            float64    `json:"hours_played"`
+	Wishlist         bool       `json:"wishlist"`
+	Platforms        []string   `json:"platforms,omitempty"`
+	Tags             []string   `json:"tags,omitempty"`
 	// AchievementProgress is null for a game without achievement counts.
 	AchievementProgress *cliclient.AchievementProgress `json:"achievement_progress" jsonschema:"achievements unlocked out of the total, from the game's Copy with the highest share unlocked; null when no Copy has achievement counts"`
 }
 
 func briefOf(u *cliclient.UserGame) gameBrief {
 	b := gameBrief{ID: u.ID, Title: u.Title(), Rating: u.PersonalRating,
-		Hours: u.HoursPlayed, Wishlist: u.IsWishlisted, AchievementProgress: u.AchievementProgress}
+		Hours: u.HoursPlayed, Wishlist: u.IsWishlisted, AchievementProgress: u.AchievementProgress,
+		Engagement: u.Engagement, LastPlayedAt: u.LastPlayedAt, CompletionType: u.CompletionType, CompletionStatus: u.CompletionStatus, Mastery: u.Mastery, Retired: u.Retired}
 	if u.PlayStatus != nil {
 		b.PlayStatus = *u.PlayStatus
 	}
@@ -47,11 +55,13 @@ func briefOf(u *cliclient.UserGame) gameBrief {
 
 // gamePlatformDetail is one platform row in a full game detail.
 type gamePlatformDetail struct {
-	ID              string   `json:"id"`
-	Platform        *string  `json:"platform,omitempty"`
-	Storefront      *string  `json:"storefront,omitempty"`
-	HoursPlayed     *float64 `json:"hours_played,omitempty"`
-	OwnershipStatus *string  `json:"ownership_status,omitempty"`
+	ID              string     `json:"id"`
+	Platform        *string    `json:"platform,omitempty"`
+	Storefront      *string    `json:"storefront,omitempty"`
+	HoursPlayed     *float64   `json:"hours_played,omitempty"`
+	LastPlayedAt    *time.Time `json:"last_played_at"`
+	PlaytimeKnown   bool       `json:"playtime_known"`
+	OwnershipStatus *string    `json:"ownership_status,omitempty"`
 	// The Copy's achievement counts, absent when its Storefront gave none.
 	AchievementsUnlocked *int `json:"achievements_unlocked,omitempty"`
 	AchievementsTotal    *int `json:"achievements_total,omitempty"`
@@ -73,6 +83,8 @@ func detailOf(u *cliclient.UserGame) gameDetail {
 			Platform:             p.Platform,
 			Storefront:           p.Storefront,
 			HoursPlayed:          p.HoursPlayed,
+			LastPlayedAt:         p.LastPlayedAt,
+			PlaytimeKnown:        p.PlaytimeKnown,
 			OwnershipStatus:      p.OwnershipStatus,
 			AchievementsUnlocked: p.AchievementsUnlocked,
 			AchievementsTotal:    p.AchievementsTotal,
@@ -85,6 +97,10 @@ func detailOf(u *cliclient.UserGame) gameDetail {
 type gameListInput struct {
 	Q                      string   `json:"q,omitempty" jsonschema:"words from the title in any order, ignoring case, accents, punctuation and spaces, and a number also finds its Roman numeral and the reverse; also finds a phrase in the personal notes"`
 	PlayStatus             string   `json:"play_status,omitempty" jsonschema:"filter by play status: not_started, in_progress, completed, mastered, dominated, shelved, dropped, not_interested, replay"`
+	Engagement             []string `json:"engagement,omitempty" jsonschema:"match any of playing, active, recently_played, parked, played_previously, unplayed, unknown, retired"`
+	CompletionType         []string `json:"completion_type,omitempty" jsonschema:"match any of unclassified, completable, open_ended"`
+	CompletionStatus       []string `json:"completion_status,omitempty" jsonschema:"match any of unknown, incomplete, completed"`
+	Mastery                []string `json:"mastery,omitempty" jsonschema:"match any of unfamiliar, familiar, proficient, expert"`
 	OwnershipStatus        string   `json:"ownership_status,omitempty" jsonschema:"filter by ownership status"`
 	Wishlist               *bool    `json:"wishlist,omitempty" jsonschema:"true = only wishlisted, false = only library"`
 	Genre                  string   `json:"genre,omitempty"`
@@ -97,7 +113,7 @@ type gameListInput struct {
 	AchievementsMissingMax *int     `json:"achievements_missing_max,omitempty" jsonschema:"maximum achievements missing, a whole number from 0, inclusive; 0 = at 100%"`
 	AchievementPctMin      *float64 `json:"achievement_pct_min,omitempty" jsonschema:"minimum percentage of achievements unlocked, 0-100, inclusive"`
 	AchievementPctMax      *float64 `json:"achievement_pct_max,omitempty" jsonschema:"maximum percentage of achievements unlocked, 0-100, inclusive; 10 = barely started"`
-	SortBy                 string   `json:"sort_by,omitempty" jsonschema:"sort field: title, created_at, updated_at, play_status, personal_rating, is_loved, release_date, hours_played, howlongtobeat_main, rating_average, achievement_pct or achievements_missing (games without achievement counts sort last)"`
+	SortBy                 string   `json:"sort_by,omitempty" jsonschema:"sort field: title, created_at, updated_at, play_status, personal_rating, is_loved, release_date, hours_played, last_played, howlongtobeat_main, rating_average, achievement_pct or achievements_missing (games without achievement counts sort last)"`
 	SortOrder              string   `json:"sort_order,omitempty"`
 	Page                   int      `json:"page,omitempty"`
 	PerPage                int      `json:"per_page,omitempty" jsonschema:"page size, max 500"`
@@ -122,6 +138,10 @@ type gameShowOutput struct {
 
 type gameFiltersOutput struct {
 	PlayStatuses       []string `json:"play_statuses"`
+	Engagements        []string `json:"engagements"`
+	CompletionTypes    []string `json:"completion_types"`
+	CompletionStatuses []string `json:"completion_statuses"`
+	MasteryLevels      []string `json:"mastery_levels"`
 	OwnershipStatuses  []string `json:"ownership_statuses"`
 	Platforms          []string `json:"platforms"`
 	Storefronts        []string `json:"storefronts"`
@@ -133,18 +153,23 @@ type gameFiltersOutput struct {
 
 // gameEditInput is the input schema for game_edit.
 type gameEditInput struct {
-	Refs          []string        `json:"refs,omitempty" jsonschema:"one or more game titles or ids"`
-	Filter        *gameEditFilter `json:"filter,omitempty" jsonschema:"select games by filter instead of refs (not both); refused with nothing changed if it matches more than 200 games"`
-	PlayStatus    string          `json:"play_status,omitempty"`
-	Rating        *int            `json:"rating,omitempty"`
-	Loved         *bool           `json:"loved,omitempty"`
-	Notes         *string         `json:"notes,omitempty" jsonschema:"replaces the personal notes as HTML, e.g. <p>Loved it</p>; markup the notes editor does not write (scripts, styles, event handlers) is removed when stored"`
-	AddPlatform   string          `json:"add_platform,omitempty" jsonschema:"platform[/storefront] to add"`
-	RmPlatform    string          `json:"rm_platform,omitempty"`
-	Hours         *float64        `json:"hours,omitempty"`
-	HoursPlatform string          `json:"hours_platform,omitempty"`
-	AddTags       []string        `json:"add_tags,omitempty"`
-	RmTags        []string        `json:"rm_tags,omitempty"`
+	Refs             []string        `json:"refs,omitempty" jsonschema:"one or more game titles or ids"`
+	Filter           *gameEditFilter `json:"filter,omitempty" jsonschema:"select games by filter instead of refs (not both); refused with nothing changed if it matches more than 200 games"`
+	PlayStatus       string          `json:"play_status,omitempty"`
+	CompletionType   string          `json:"completion_type,omitempty"`
+	CompletionStatus string          `json:"completion_status,omitempty"`
+	Mastery          *string         `json:"mastery,omitempty" jsonschema:"unfamiliar, familiar, proficient, expert; empty clears"`
+	Retired          *bool           `json:"retired,omitempty" jsonschema:"true retires, false restores"`
+	LastPlayedAt     *string         `json:"last_played_at,omitempty" jsonschema:"RFC3339 timestamp on specified platform; empty clears it"`
+	Rating           *int            `json:"rating,omitempty"`
+	Loved            *bool           `json:"loved,omitempty"`
+	Notes            *string         `json:"notes,omitempty" jsonschema:"replaces the personal notes as HTML, e.g. <p>Loved it</p>; markup the notes editor does not write (scripts, styles, event handlers) is removed when stored"`
+	AddPlatform      string          `json:"add_platform,omitempty" jsonschema:"platform[/storefront] to add"`
+	RmPlatform       string          `json:"rm_platform,omitempty"`
+	Hours            *float64        `json:"hours,omitempty"`
+	HoursPlatform    string          `json:"hours_platform,omitempty"`
+	AddTags          []string        `json:"add_tags,omitempty"`
+	RmTags           []string        `json:"rm_tags,omitempty"`
 }
 
 // gameEditFilter selects games by server-side filter criteria.
@@ -301,6 +326,11 @@ func registerGameTools(s *toolSet, c *cliclient.Client, apiKey KeyFunc) {
 			params := url.Values{}
 			clientops.SetIf(params, "q", in.Q)
 			clientops.SetIf(params, "play_status", in.PlayStatus)
+			for key, values := range map[string][]string{"engagement": in.Engagement, "completion_type": in.CompletionType, "completion_status": in.CompletionStatus, "mastery": in.Mastery} {
+				for _, value := range values {
+					params.Add(key, value)
+				}
+			}
 			clientops.SetIf(params, "ownership_status", in.OwnershipStatus)
 			clientops.SetIf(params, "genre", in.Genre)
 			clientops.SetIf(params, "platform", in.Platform)
@@ -382,6 +412,10 @@ func registerGameTools(s *toolSet, c *cliclient.Client, apiKey KeyFunc) {
 			}
 			out := gameFiltersOutput{
 				PlayStatuses:       enum.AllPlayStatuses(),
+				Engagements:        enum.AllEngagements(),
+				CompletionTypes:    enum.AllCompletionTypes(),
+				CompletionStatuses: enum.AllCompletionStatuses(),
+				MasteryLevels:      enum.AllMasteryLevels(),
 				OwnershipStatuses:  enum.AllOwnershipStatuses(),
 				Platforms:          platSlugs,
 				Storefronts:        sfSlugs,
@@ -478,8 +512,9 @@ func registerGameTools(s *toolSet, c *cliclient.Client, apiKey KeyFunc) {
 				return nil, gameWriteOutput{Matches: matches, Message: msg}, nil
 			}
 			opts := clientops.EditOpts{
-				Status:        in.PlayStatus,
-				StatusSet:     in.PlayStatus != "",
+				Status:         in.PlayStatus,
+				StatusSet:      in.PlayStatus != "",
+				CompletionType: in.CompletionType, CompletionStatus: in.CompletionStatus, Mastery: in.Mastery, Retired: in.Retired, LastPlayedAt: in.LastPlayedAt,
 				AddPlatform:   in.AddPlatform,
 				RmPlatform:    in.RmPlatform,
 				HoursPlatform: in.HoursPlatform,

@@ -24,6 +24,7 @@ var sortFields = map[string]sortField{
 	"created_at":      {column: "ug.created_at"},
 	"updated_at":      {column: "ug.updated_at"},
 	"play_status":     {column: "ug.play_status"},
+	"last_played":     {column: "game_last_played(ug.id, CURRENT_TIMESTAMP)", nullsLast: true},
 	"personal_rating": {column: "ug.personal_rating"},
 	"is_loved":        {column: "ug.is_loved"},
 	"release_date":    {column: "g.release_date", gamesJoin: true},

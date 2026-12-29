@@ -15,6 +15,8 @@ func TestParseSortOrdersEachFieldWithTieBreaker(t *testing.T) {
 		{"created_at", "desc", "ug.created_at", "ug.created_at desc"},
 		{"updated_at", "asc", "ug.updated_at", "ug.updated_at asc"},
 		{"play_status", "asc", "ug.play_status", "ug.play_status asc"},
+		{"last_played", "desc", "game_last_played(ug.id, CURRENT_TIMESTAMP)", "game_last_played(ug.id, CURRENT_TIMESTAMP) desc NULLS LAST"},
+		{"last_played", "asc", "game_last_played(ug.id, CURRENT_TIMESTAMP)", "game_last_played(ug.id, CURRENT_TIMESTAMP) asc NULLS LAST"},
 		{"personal_rating", "desc", "ug.personal_rating", "ug.personal_rating desc"},
 		{"is_loved", "asc", "ug.is_loved", "ug.is_loved asc"},
 		// release_date keeps PostgreSQL's default NULL ordering.

@@ -12,18 +12,22 @@ import (
 // EditOpts is one game edit. Each *Set flag distinguishes "set to the zero
 // value" from "leave unchanged"; Loved/NoLoved set or clear is_loved.
 type EditOpts struct {
-	Status                  string
-	StatusSet               bool
-	Rating                  int
-	RatingSet               bool
-	Loved, NoLoved          bool
-	Notes                   string
-	NotesSet                bool
-	AddPlatform, RmPlatform string
-	Hours                   float64
-	HoursSet                bool
-	HoursPlatform           string
-	AddTags, RmTags         []string
+	Status                           string
+	StatusSet                        bool
+	CompletionType, CompletionStatus string
+	Mastery                          *string
+	Retired                          *bool
+	LastPlayedAt                     *string
+	Rating                           int
+	RatingSet                        bool
+	Loved, NoLoved                   bool
+	Notes                            string
+	NotesSet                         bool
+	AddPlatform, RmPlatform          string
+	Hours                            float64
+	HoursSet                         bool
+	HoursPlatform                    string
+	AddTags, RmTags                  []string
 }
 
 // EditOne applies o to u as an ordered series of REST calls: platform add,
@@ -47,13 +51,20 @@ func EditOne(ctx context.Context, c *cliclient.Client, key string, u *cliclient.
 			return fmt.Errorf("remove platform: %w", err)
 		}
 	}
-	if o.HoursSet {
+	if o.HoursSet || o.LastPlayedAt != nil {
 		pid, err := targetPlatformID(ctx, c, key, u, o.HoursPlatform)
 		if err != nil {
 			return err
 		}
-		if err := c.UpdatePlatform(ctx, key, u.ID, pid, map[string]any{"hours_played": o.Hours}); err != nil {
-			return fmt.Errorf("set hours: %w", err)
+		fields := map[string]any{}
+		if o.HoursSet {
+			fields["hours_played"] = o.Hours
+		}
+		if o.LastPlayedAt != nil {
+			fields["last_played_at"] = *o.LastPlayedAt
+		}
+		if err := c.UpdatePlatform(ctx, key, u.ID, pid, fields); err != nil {
+			return fmt.Errorf("set play activity: %w", err)
 		}
 	}
 	if o.StatusSet {
@@ -62,6 +73,22 @@ func EditOne(ctx context.Context, c *cliclient.Client, key string, u *cliclient.
 		}
 	}
 	fields := map[string]any{}
+	if o.CompletionType != "" {
+		fields["completion_type"] = o.CompletionType
+	}
+	if o.CompletionStatus != "" {
+		fields["completion_status"] = o.CompletionStatus
+	}
+	if o.Mastery != nil {
+		if *o.Mastery == "" {
+			fields["mastery"] = nil
+		} else {
+			fields["mastery"] = *o.Mastery
+		}
+	}
+	if o.Retired != nil {
+		fields["retired"] = *o.Retired
+	}
 	if o.RatingSet {
 		fields["personal_rating"] = o.Rating
 	}

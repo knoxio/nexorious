@@ -2315,12 +2315,10 @@ func readPlayStatus(t *testing.T, userGameID string) string {
 	return status
 }
 
-// TestAutoPromotePlayStatus covers the not_started → in_progress auto-promotion
-// triggered from the manual edit paths (issue #713).
-func TestAutoPromotePlayStatus(t *testing.T) {
+func TestHoursDoNotPromotePlayStatus(t *testing.T) {
 	cfg := testCfg()
 
-	t.Run("update platform hours promotes not_started", func(t *testing.T) {
+	t.Run("update platform hours keeps not_started", func(t *testing.T) {
 		truncateAllTables(t)
 		e := newTestEcho(t, testDB, cfg)
 		userID, token := loginNewUser(t, e, "promote-upd", false)
@@ -2339,12 +2337,12 @@ func TestAutoPromotePlayStatus(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 		}
-		if got := readPlayStatus(t, "ug-pr-1"); got != "in_progress" {
-			t.Fatalf("expected in_progress after adding hours, got %q", got)
+		if got := readPlayStatus(t, "ug-pr-1"); got != "not_started" {
+			t.Fatalf("expected not_started after adding hours, got %q", got)
 		}
 	})
 
-	t.Run("create platform with hours promotes not_started", func(t *testing.T) {
+	t.Run("create platform with hours keeps not_started", func(t *testing.T) {
 		truncateAllTables(t)
 		e := newTestEcho(t, testDB, cfg)
 		userID, token := loginNewUser(t, e, "promote-create-plat", false)
@@ -2359,12 +2357,12 @@ func TestAutoPromotePlayStatus(t *testing.T) {
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("expected 201, got %d: %s", rec.Code, rec.Body.String())
 		}
-		if got := readPlayStatus(t, "ug-pr-2"); got != "in_progress" {
-			t.Fatalf("expected in_progress, got %q", got)
+		if got := readPlayStatus(t, "ug-pr-2"); got != "not_started" {
+			t.Fatalf("expected not_started, got %q", got)
 		}
 	})
 
-	t.Run("create user game with played platform promotes", func(t *testing.T) {
+	t.Run("create user game with played platform preserves legacy status", func(t *testing.T) {
 		truncateAllTables(t)
 		e := newTestEcho(t, testDB, cfg)
 		_, token := loginNewUser(t, e, "promote-create-ug", false)
@@ -2382,8 +2380,8 @@ func TestAutoPromotePlayStatus(t *testing.T) {
 		var resp map[string]any
 		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
 		ugID := resp["id"].(string)
-		if got := readPlayStatus(t, ugID); got != "in_progress" {
-			t.Fatalf("expected in_progress, got %q", got)
+		if got := readPlayStatus(t, ugID); got != "not_started" {
+			t.Fatalf("expected not_started, got %q", got)
 		}
 	})
 

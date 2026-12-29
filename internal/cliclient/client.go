@@ -554,11 +554,15 @@ type Tag struct {
 
 // UserGamePlatform is one platform row on a user-game.
 type UserGamePlatform struct {
-	ID              string   `json:"id"`
-	Platform        *string  `json:"platform"`
-	Storefront      *string  `json:"storefront"`
-	HoursPlayed     *float64 `json:"hours_played"`
-	OwnershipStatus *string  `json:"ownership_status"`
+	ID              string     `json:"id"`
+	Platform        *string    `json:"platform"`
+	Storefront      *string    `json:"storefront"`
+	HoursPlayed     *float64   `json:"hours_played"`
+	LastPlayedAt    *time.Time `json:"last_played_at"`
+	PlaytimeKnown   bool       `json:"playtime_known"`
+	ActivityAfter   *time.Time `json:"activity_after"`
+	ActivityBefore  *time.Time `json:"activity_before"`
+	OwnershipStatus *string    `json:"ownership_status"`
 	// AchievementsUnlocked / AchievementsTotal are the Copy's achievement
 	// counts, nil when its Storefront gave none.
 	AchievementsUnlocked *int `json:"achievements_unlocked"`
@@ -590,6 +594,8 @@ type UserGame struct {
 	PersonalNotes    *string    `json:"personal_notes"`
 	Game             *GameRef   `json:"game"`
 	HoursPlayed      float64    `json:"hours_played"`
+	Engagement       string     `json:"engagement"`
+	LastPlayedAt     *time.Time `json:"last_played_at"`
 	// AchievementProgress is nil when the game has none.
 	AchievementProgress *AchievementProgress `json:"achievement_progress"`
 	Platforms           []UserGamePlatform   `json:"platforms"`
@@ -637,15 +643,19 @@ func (c *Client) GetUserGame(ctx context.Context, key, id string) (*UserGame, er
 
 // CollectionStats mirrors the GET /api/user-games/stats response.
 type CollectionStats struct {
-	TotalGames       int            `json:"total_games"`
-	CompletionStats  map[string]int `json:"completion_stats"`
-	OwnershipStats   map[string]int `json:"ownership_stats"`
-	PlatformStats    map[string]int `json:"platform_stats"`
-	GenreStats       map[string]int `json:"genre_stats"`
-	PileOfShame      int            `json:"pile_of_shame"`
-	CompletionRate   float64        `json:"completion_rate"`
-	AverageRating    *float64       `json:"average_rating"`
-	TotalHoursPlayed float64        `json:"total_hours_played"`
+	TotalGames             int            `json:"total_games"`
+	CompletionStats        map[string]int `json:"completion_stats"`
+	EngagementStats        map[string]int `json:"engagement_stats"`
+	CompletionOutcomeStats map[string]int `json:"completion_outcome_stats"`
+	CompletionTypeStats    map[string]int `json:"completion_type_stats"`
+	CompletionOutcomeRate  float64        `json:"completion_outcome_rate"`
+	OwnershipStats         map[string]int `json:"ownership_stats"`
+	PlatformStats          map[string]int `json:"platform_stats"`
+	GenreStats             map[string]int `json:"genre_stats"`
+	PileOfShame            int            `json:"pile_of_shame"`
+	CompletionRate         float64        `json:"completion_rate"`
+	AverageRating          *float64       `json:"average_rating"`
+	TotalHoursPlayed       float64        `json:"total_hours_played"`
 }
 
 // GetCollectionStats fetches aggregate collection statistics for the user.
@@ -663,6 +673,7 @@ type PlatformInput struct {
 	Storefront      string   `json:"storefront,omitempty"`
 	OwnershipStatus string   `json:"ownership_status,omitempty"`
 	HoursPlayed     *float64 `json:"hours_played,omitempty"`
+	LastPlayedAt    *string  `json:"last_played_at,omitempty"`
 }
 
 // CreateUserGameInput is the body for creating a collection entry.
