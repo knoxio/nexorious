@@ -26,23 +26,36 @@ type Game struct {
 	// IGDBID, when set (>0), matches the game by id and skips title matching.
 	IGDBID *int32 `json:"igdb_id,omitempty"`
 	// PlayStatus is unset when empty.
-	PlayStatus     enum.PlayStatus `json:"play_status,omitempty"`
-	IsLoved        bool            `json:"is_loved,omitempty"`
-	IsWishlisted   bool            `json:"is_wishlisted,omitempty"`
-	PersonalRating *int32          `json:"personal_rating,omitempty"`
-	PersonalNotes  *string         `json:"personal_notes,omitempty"`
-	CreatedAt      *time.Time      `json:"created_at,omitempty"`
-	UpdatedAt      *time.Time      `json:"updated_at,omitempty"`
-	Platforms      []Platform      `json:"platforms,omitempty"`
-	Tags           []Tag           `json:"tags,omitempty"`
+	PlayStatus       enum.PlayStatus        `json:"play_status,omitempty"`
+	CompletionType   *enum.CompletionType   `json:"completion_type,omitempty"`
+	CompletionStatus *enum.CompletionStatus `json:"completion_status,omitempty"`
+	CompletedAt      *time.Time             `json:"completed_at,omitempty"`
+	Mastery          *enum.Mastery          `json:"mastery,omitempty"`
+	Retired          *bool                  `json:"retired,omitempty"`
+	RetiredAt        *time.Time             `json:"retired_at,omitempty"`
+	LegacyPlayStatus *enum.PlayStatus       `json:"legacy_play_status,omitempty"`
+	IsLoved          bool                   `json:"is_loved,omitempty"`
+	IsWishlisted     bool                   `json:"is_wishlisted,omitempty"`
+	PersonalRating   *int32                 `json:"personal_rating,omitempty"`
+	PersonalNotes    *string                `json:"personal_notes,omitempty"`
+	CreatedAt        *time.Time             `json:"created_at,omitempty"`
+	UpdatedAt        *time.Time             `json:"updated_at,omitempty"`
+	Platforms        []Platform             `json:"platforms,omitempty"`
+	Tags             []Tag                  `json:"tags,omitempty"`
 }
 
 // Platform is one Copy: a (platform, storefront) the game is owned on.
 type Platform struct {
-	Platform     string     `json:"platform"`             // Nexorious slug
-	Storefront   *string    `json:"storefront,omitempty"` // slug or nil
-	AcquiredDate *time.Time `json:"acquired_date,omitempty"`
-	HoursPlayed  *float64   `json:"hours_played,omitempty"`
+	Platform             string     `json:"platform"`             // Nexorious slug
+	Storefront           *string    `json:"storefront,omitempty"` // slug or nil
+	AcquiredDate         *time.Time `json:"acquired_date,omitempty"`
+	HoursPlayed          *float64   `json:"hours_played,omitempty"`
+	PlaytimeKnown        bool       `json:"playtime_known,omitempty"`
+	LastPlayedAt         *time.Time `json:"last_played_at,omitempty"`
+	ActivityAfter        *time.Time `json:"activity_after,omitempty"`
+	ActivityBefore       *time.Time `json:"activity_before,omitempty"`
+	AchievementsUnlocked *int       `json:"achievements_unlocked,omitempty"`
+	AchievementsTotal    *int       `json:"achievements_total,omitempty"`
 	// IsAvailable nil means available.
 	IsAvailable *bool `json:"is_available,omitempty"`
 	// OwnershipStatus empty means owned.

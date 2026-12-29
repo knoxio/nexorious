@@ -2,9 +2,12 @@ package api
 
 import (
 	"context"
+	"strings"
+	"time"
 
 	"github.com/uptrace/bun"
 
+	"github.com/drzero42/nexorious/internal/activity"
 	"github.com/drzero42/nexorious/internal/db/models"
 )
 
@@ -14,7 +17,13 @@ import (
 // deep-link), and its tags. This is the single definition of that relation set;
 // every card/detail read in this package loads through it.
 func withUserGameRelations(q *bun.SelectQuery) *bun.SelectQuery {
-	return q.
+	return withUserGameRelationsAt(q, time.Now().UTC())
+}
+
+func withUserGameRelationsAt(q *bun.SelectQuery, asOf time.Time) *bun.SelectQuery {
+	return q.ColumnExpr("user_game.*").
+		ColumnExpr(strings.ReplaceAll(activity.EngagementSQL, "ug.", "user_game.")+" AS engagement", asOf).
+		ColumnExpr(strings.ReplaceAll(activity.LastPlayedSQL, "ug.", "user_game.")+" AS last_played_at", asOf).
 		Relation("Game").
 		Relation("Platforms", func(q *bun.SelectQuery) *bun.SelectQuery {
 			return q.Relation("PlatformRecord").Relation("StorefrontRecord").Relation("ExternalGame")

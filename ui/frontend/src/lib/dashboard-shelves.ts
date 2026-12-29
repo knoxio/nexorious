@@ -2,7 +2,6 @@ import type { GetUserGamesParams } from '@/api/games';
 import type { AchievementFacets } from '@/types';
 import type { DashboardShelfId } from '@/types/settings';
 import { ACHIEVEMENT_PRESETS, achievementFacetsToSearch } from './achievements';
-import { LIBRARY_DEFAULT_STATUSES } from './play-status';
 import type { SortField } from './sort-options';
 
 const SHELF_SIZE = 20;
@@ -29,7 +28,6 @@ export function shelfQuery(shelf: DashboardShelfId): GetUserGamesParams {
   return {
     ...SHELF_GAMES[shelf],
     sortOrder: 'desc',
-    status: LIBRARY_DEFAULT_STATUSES,
     kind: 'game',
     perPage: SHELF_SIZE,
   };

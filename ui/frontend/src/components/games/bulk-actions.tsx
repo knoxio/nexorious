@@ -29,10 +29,13 @@ import {
 } from '@/hooks';
 import { PlayStatusSelectItems } from '@/components/status-select-items';
 import type { PlayStatus, SelectionMode } from '@/types';
+import { manualStatusActions } from '@/lib/manual-status-actions';
+import type { BulkUpdateData } from '@/api/games';
 import { ListPlus, Trash2, X } from 'lucide-react';
 
 export interface BulkActionsProps {
   selectedIds: Set<string>;
+  independentStatus?: boolean;
   onClearSelection: () => void;
   onSuccess?: () => void;
   // New props for select all
@@ -44,6 +47,7 @@ export interface BulkActionsProps {
 
 export function BulkActions({
   selectedIds,
+  independentStatus = false,
   onClearSelection,
   onSuccess,
   selectionMode,
@@ -57,18 +61,27 @@ export function BulkActions({
   const { data: pools } = usePools();
   const bulkAddPoolGames = useBulkAddPoolGames();
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [pendingStatus, setPendingStatus] = useState<{
+    label: string;
+    updates: BulkUpdateData;
+  } | null>(null);
+  const statusActions = manualStatusActions(t).map((action) => ({
+    ...action,
+    label: `${action.group}: ${action.label}`,
+  }));
 
   // Don't render if no games exist
   if (totalCount === 0) {
     return null;
   }
 
-  const handleStatusChange = async (status: PlayStatus) => {
+  const handleStatusChange = async (updates: BulkUpdateData) => {
     try {
       await bulkUpdate.mutateAsync({
         ids: Array.from(selectedIds),
-        updates: { playStatus: status },
+        updates,
       });
+      setPendingStatus(null);
       onClearSelection();
       onSuccess?.();
     } catch {
@@ -131,7 +144,7 @@ export function BulkActions({
   };
 
   return (
-    <div className="flex items-center gap-4 p-3 bg-muted rounded-lg">
+    <div className="flex flex-wrap items-center gap-4 p-3 bg-muted rounded-lg">
       {/* Select all checkbox */}
       <div className="flex items-center gap-2">
         <Checkbox
@@ -154,18 +167,68 @@ export function BulkActions({
             {t('bulk.selected', { count: selectedCount })}
           </span>
 
-          {/* Bulk status change */}
-          <Select
-            onValueChange={(value) => handleStatusChange(value as PlayStatus)}
-            disabled={isLoading}
-          >
-            <SelectTrigger className="w-40" aria-label={t('bulk.changeStatus')}>
-              <SelectValue placeholder={t('bulk.changeStatus')} />
-            </SelectTrigger>
-            <SelectContent>
-              <PlayStatusSelectItems />
-            </SelectContent>
-          </Select>
+          {independentStatus ? (
+            <>
+              <Select
+                value=""
+                onValueChange={(id) =>
+                  setPendingStatus(statusActions.find((action) => action.id === id) ?? null)
+                }
+                disabled={isLoading}
+              >
+                <SelectTrigger className="w-40" aria-label={t('engagement.bulkChange')}>
+                  <SelectValue placeholder={t('engagement.bulkChange')} />
+                </SelectTrigger>
+                <SelectContent>
+                  {statusActions.map((action) => (
+                    <SelectItem key={action.id} value={action.id}>
+                      {action.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <AlertDialog
+                open={pendingStatus !== null}
+                onOpenChange={(open) => {
+                  if (!open) setPendingStatus(null);
+                }}
+              >
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>
+                      {t('engagement.bulkTitle', { count: selectedCount })}
+                    </AlertDialogTitle>
+                    <AlertDialogDescription>{t('engagement.bulkHint')}</AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <p className="font-medium">{pendingStatus?.label}</p>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>{t('cancel', { ns: 'common' })}</AlertDialogCancel>
+                    <AlertDialogAction
+                      disabled={bulkUpdate.isPending}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        if (pendingStatus) void handleStatusChange(pendingStatus.updates);
+                      }}
+                    >
+                      {t('edit.save')}
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </>
+          ) : (
+            <Select
+              onValueChange={(value) => handleStatusChange({ playStatus: value as PlayStatus })}
+              disabled={isLoading}
+            >
+              <SelectTrigger className="w-40" aria-label={t('bulk.changeStatus')}>
+                <SelectValue placeholder={t('bulk.changeStatus')} />
+              </SelectTrigger>
+              <SelectContent>
+                <PlayStatusSelectItems />
+              </SelectContent>
+            </Select>
+          )}
 
           {/* Bulk add to pool (only when the user has pools) */}
           {pools && pools.length > 0 && (

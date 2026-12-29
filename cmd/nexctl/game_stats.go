@@ -42,11 +42,22 @@ func newGameStatsCmd() *cobra.Command {
 			}
 			fmt.Fprintf(out, "Total games:     %d\n", s.TotalGames)
 			fmt.Fprintf(out, "Hours played:    %s\n", strconv.FormatFloat(s.TotalHoursPlayed, 'f', -1, 64))
-			fmt.Fprintf(out, "Completion rate: %s%%\n", strconv.FormatFloat(s.CompletionRate, 'f', -1, 64))
-			fmt.Fprintf(out, "Pile of shame:   %d\n", s.PileOfShame)
+			if s.EngagementStats != nil {
+				fmt.Fprintf(out, "Completion rate: %s%%\n", strconv.FormatFloat(s.CompletionOutcomeRate, 'f', -1, 64))
+				fmt.Fprintf(out, "Unplayed:        %d\n", s.EngagementStats["unplayed"])
+			} else {
+				fmt.Fprintf(out, "Completion rate: %s%%\n", strconv.FormatFloat(s.CompletionRate, 'f', -1, 64))
+				fmt.Fprintf(out, "Pile of shame:   %d\n", s.PileOfShame)
+			}
 			fmt.Fprintf(out, "Average rating:  %s\n", avg)
 
-			printStatSection(out, "Completion", s.CompletionStats)
+			if s.EngagementStats != nil {
+				printStatSection(out, "Engagement", s.EngagementStats)
+				printStatSection(out, "Completion", s.CompletionOutcomeStats)
+				printStatSection(out, "Completion types", s.CompletionTypeStats)
+			} else {
+				printStatSection(out, "Completion", s.CompletionStats)
+			}
 			printStatSection(out, "Ownership", s.OwnershipStats)
 			printStatSection(out, "Platforms", s.PlatformStats)
 			printStatSection(out, "Genres", s.GenreStats)

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestParsePoolFilterPlayStatus(t *testing.T) {
@@ -126,7 +127,7 @@ func TestApplyPoolFilterAchievementBoundsAreInclusive(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			fb := NewFilterBuilder()
-			ApplyPoolFilter(fb, tc.pf)
+			ApplyPoolFilter(fb, tc.pf, time.Now().UTC())
 			order, _ := ParseSort("", "")
 			got := names(ids, listIDs(t, userID, fb, order))
 			slices.Sort(got)
@@ -136,5 +137,63 @@ func TestApplyPoolFilterAchievementBoundsAreInclusive(t *testing.T) {
 				t.Errorf("got %v, want %v", got, want)
 			}
 		})
+	}
+}
+
+func TestPoolStatusFacetsKeepLegacyFilterAndCombineIndependentDimensions(t *testing.T) {
+	truncateAllTables(t)
+	userID := seedUser(t)
+	asOf := time.Date(2026, time.December, 28, 12, 0, 0, 0, time.UTC)
+	completedPlaying := seedUserGame(t, userID, 3001)
+	expertParked := seedUserGame(t, userID, 3002)
+	legacyInProgress := seedUserGame(t, userID, 3003)
+	execT(t, `UPDATE user_games SET play_status = 'in_progress', completion_status = 'completed' WHERE id = ?`, completedPlaying)
+	execT(t, `UPDATE user_games SET mastery = 'expert', completion_type = 'open_ended' WHERE id = ?`, expertParked)
+	execT(t, `UPDATE user_games SET play_status = 'in_progress' WHERE id = ?`, legacyInProgress)
+	seedCopy(t, completedPlaying, "steam", nil, nil)
+	seedCopy(t, expertParked, "steam", nil, nil)
+	execT(t, `UPDATE user_game_platforms SET last_played_at = ? WHERE user_game_id = ?`, asOf.Add(-24*time.Hour), completedPlaying)
+	execT(t, `UPDATE user_game_platforms SET last_played_at = ? WHERE user_game_id = ?`, asOf.Add(-200*24*time.Hour), expertParked)
+
+	cases := []struct {
+		name string
+		raw  string
+		at   time.Time
+		want []string
+	}{
+		{"completed replaying OR parked expert", `{"filters":[{"engagement":["playing"],"completion_status":["completed"]},{"engagement":["parked"],"mastery":["expert"],"completion_type":["open_ended"]}]}`, asOf, []string{completedPlaying, expertParked}},
+		{"ages without a write", `{"filters":[{"engagement":["playing"],"completion_status":["completed"]},{"engagement":["parked"],"mastery":["expert"],"completion_type":["open_ended"]}]}`, asOf.Add(20 * 24 * time.Hour), []string{expertParked}},
+		{"legacy in-progress remains a legacy predicate", `{"filters":[{"play_status":"in_progress"}]}`, asOf, []string{completedPlaying, legacyInProgress}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pf, err := ParsePoolFilter([]byte(tc.raw))
+			if err != nil {
+				t.Fatal(err)
+			}
+			fb := NewFilterBuilder()
+			ApplyPoolFilter(fb, pf, tc.at)
+			order, _ := ParseSort("", "")
+			got := listIDs(t, userID, fb, order)
+			slices.Sort(got)
+			want := slices.Clone(tc.want)
+			slices.Sort(want)
+			if !slices.Equal(got, want) {
+				t.Errorf("got %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+func TestPoolFilterRejectsUnknownStatusFacetValues(t *testing.T) {
+	for _, raw := range []string{
+		`{"filters":[{"engagement":["invented"]}]}`,
+		`{"filters":[{"completion_type":["invented"]}]}`,
+		`{"filters":[{"completion_status":["invented"]}]}`,
+		`{"filters":[{"mastery":["invented"]}]}`,
+	} {
+		if _, err := ParsePoolFilter([]byte(raw)); err == nil {
+			t.Errorf("invalid status facet could widen filter: %s", raw)
+		}
 	}
 }

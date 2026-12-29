@@ -28,13 +28,9 @@ func fetchUG(t *testing.T, id string) models.UserGame {
 	return ug
 }
 
-// Acquiring a platform promotes the game: new playtime moves a not-started
-// game to in progress, a status the user set is never overwritten, and a
-// wishlisted game becomes owned. Sync and import both acquire through here.
-// Only playtime that went up promotes: a re-sync with unchanged hours keeps a
-// Not Started the user chose (#2051). Not Interested is promoted the same way:
-// playtime that rises means the user started playing it after all (#2020).
-func TestAcquire_PromotionRules(t *testing.T) {
+// Acquiring a Copy never changes an explicit status based on cumulative
+// playtime, but still promotes a wishlisted game to the owned collection.
+func TestAcquire_PreservesStatus(t *testing.T) {
 	type existing struct {
 		playStatus string
 		wishlisted bool
@@ -47,14 +43,14 @@ func TestAcquire_PromotionRules(t *testing.T) {
 		wantStatus   string
 		wantWishlist bool
 	}{
-		{name: "new game with hours", hours: fptr(10), wantStatus: "in_progress"},
+		{name: "new game with hours", hours: fptr(10), wantStatus: "not_started"},
 		{name: "new game without hours", wantStatus: "not_started"},
-		{name: "existing not started, promoted by hours", existing: &existing{playStatus: "not_started"}, hours: fptr(5), wantStatus: "in_progress"},
+		{name: "existing not started, more historical hours", existing: &existing{playStatus: "not_started"}, hours: fptr(5), wantStatus: "not_started"},
 		{name: "user-set status never overwritten", existing: &existing{playStatus: "completed"}, hours: fptr(50), wantStatus: "completed"},
 		{name: "re-sync with unchanged hours keeps not started", existing: &existing{playStatus: "not_started", steamHours: fptr(5)}, hours: fptr(5), wantStatus: "not_started"},
 		{name: "re-sync with lower hours keeps not started", existing: &existing{playStatus: "not_started", steamHours: fptr(5)}, hours: fptr(3), wantStatus: "not_started"},
-		{name: "re-sync with more hours promotes", existing: &existing{playStatus: "not_started", steamHours: fptr(5)}, hours: fptr(6), wantStatus: "in_progress"},
-		{name: "re-sync with more hours promotes not interested", existing: &existing{playStatus: "not_interested", steamHours: fptr(5)}, hours: fptr(6), wantStatus: "in_progress"},
+		{name: "re-sync with more hours preserves not started", existing: &existing{playStatus: "not_started", steamHours: fptr(5)}, hours: fptr(6), wantStatus: "not_started"},
+		{name: "re-sync with more hours preserves not interested", existing: &existing{playStatus: "not_interested", steamHours: fptr(5)}, hours: fptr(6), wantStatus: "not_interested"},
 		{name: "re-sync with unchanged hours keeps not interested", existing: &existing{playStatus: "not_interested", steamHours: fptr(5)}, hours: fptr(5), wantStatus: "not_interested"},
 		{name: "wishlisted game promoted to owned", existing: &existing{playStatus: "not_started", wishlisted: true}, wantStatus: "not_started"},
 	}
@@ -520,10 +516,7 @@ func TestAcquire_ModeImportPersistsMetaAndPreservesOnConflict(t *testing.T) {
 	}
 }
 
-// A CSV import always names a play status (Not Started when the file has no
-// status column), so a new game it imports with playtime must still be
-// promoted like any first write with hours (#2051).
-func TestAcquire_ImportWithHoursPromotesNewGame(t *testing.T) {
+func TestAcquire_ImportHoursPreservesStatus(t *testing.T) {
 	truncateAllTables(t)
 	u := seedUser(t)
 	seedGame(t, 100, "Celeste")
@@ -534,7 +527,7 @@ func TestAcquire_ImportWithHoursPromotesNewGame(t *testing.T) {
 	if err != nil {
 		t.Fatalf("acquire: %v", err)
 	}
-	if ug := fetchUG(t, res.UserGameID); ug.PlayStatus == nil || *ug.PlayStatus != enum.PlayStatusInProgress {
-		t.Errorf("play_status = %v, want in_progress", ug.PlayStatus)
+	if ug := fetchUG(t, res.UserGameID); ug.PlayStatus == nil || *ug.PlayStatus != enum.PlayStatusNotStarted {
+		t.Errorf("play_status = %v, want not_started", ug.PlayStatus)
 	}
 }

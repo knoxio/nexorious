@@ -519,6 +519,7 @@ func registerRoutes(e *echo.Echo, encrypter *crypto.Encrypter, cfg *config.Confi
 		userGamesGroup.GET("/ids", ugh.HandleListUserGameIDs)
 		userGamesGroup.GET("/filter-options", ugh.HandleFilterOptions)
 		userGamesGroup.GET("/stats", ugh.HandleCollectionStats)
+		userGamesGroup.GET("/discovery", ugh.HandleDiscovery)
 		userGamesGroup.GET("/:id", ugh.HandleGetUserGame)
 		userGamesGroup.PUT("/:id", ugh.HandleUpdateUserGame)
 		userGamesGroup.DELETE("/:id", ugh.HandleDeleteUserGame)

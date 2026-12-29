@@ -220,96 +220,11 @@ func TestDetectWishlistedYetOwned(t *testing.T) {
 	}
 }
 
-// platformWithHours seeds a platform row carrying hours_played.
-func platformWithHours(t *testing.T, ugID string, hours float64) {
+func setCompletion(t *testing.T, ugID, completionType, completionStatus string, retired bool) {
 	t.Helper()
-	id := seedPlatform(t, ugID, "pc-windows", "steam")
-	if _, err := testDB.NewRaw(`UPDATE user_game_platforms SET hours_played = ? WHERE id = ?`, hours, id).Exec(context.Background()); err != nil {
+	if _, err := testDB.NewRaw(`UPDATE user_games SET completion_type = ?, completion_status = ?, retired = ? WHERE id = ?`,
+		completionType, completionStatus, retired, ugID).Exec(context.Background()); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func setStatus(t *testing.T, ugID, status string) {
-	t.Helper()
-	if _, err := testDB.NewRaw(`UPDATE user_games SET play_status = ? WHERE id = ?`, status, ugID).Exec(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func setHLTB(t *testing.T, gameID int32, hours float64) {
-	t.Helper()
-	if _, err := testDB.NewRaw(`UPDATE games SET howlongtobeat_main = ? WHERE id = ?`, hours, gameID).Exec(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestDetectPlayedButNotStarted(t *testing.T) {
-	truncateAllTables(t)
-	ctx := context.Background()
-	userID := seedUser(t)
-
-	// not_started, 2h, no HLTB → flags
-	played := seedUserGame(t, userID, 1)
-	setStatus(t, played, "not_started")
-	platformWithHours(t, played, 2)
-
-	// not_started, 12h, HLTB 10 → still flags (playtime is the only signal now;
-	// HowLongToBeat no longer suppresses this check — beat-but-not-marked was removed).
-	heavy := seedUserGame(t, userID, 2)
-	setStatus(t, heavy, "not_started")
-	setHLTB(t, 2, 10)
-	platformWithHours(t, heavy, 12)
-
-	// not_started, 0.2h → below threshold, clean
-	barely := seedUserGame(t, userID, 3)
-	setStatus(t, barely, "not_started")
-	platformWithHours(t, barely, 0.2)
-
-	items, err := detectPlayedButNotStarted(ctx, testDB, userID)
-	if err != nil {
-		t.Fatalf("detect: %v", err)
-	}
-	got := flaggedIDSet(items)
-	if !got[played] {
-		t.Error("played not_started game should flag")
-	}
-	if !got[heavy] {
-		t.Error("not_started game past HowLongToBeat should still flag (no HLTB suppression)")
-	}
-	if got[barely] {
-		t.Error("under-0.5h game must not flag")
-	}
-}
-
-func TestDetectInProgressUntouched(t *testing.T) {
-	truncateAllTables(t)
-	ctx := context.Background()
-	userID := seedUser(t)
-
-	untouched := seedUserGame(t, userID, 1) // in_progress, no platform hours → flags
-	setStatus(t, untouched, "in_progress")
-	seedPlatform(t, untouched, "pc-windows", "steam") // hours_played NULL
-
-	touched := seedUserGame(t, userID, 2) // in_progress, 3h → clean
-	setStatus(t, touched, "in_progress")
-	platformWithHours(t, touched, 3)
-
-	noPlatform := seedUserGame(t, userID, 3) // in_progress, zero platform rows → SUM NULL → COALESCE 0 → flags
-	setStatus(t, noPlatform, "in_progress")
-
-	items, err := detectInProgressUntouched(ctx, testDB, userID)
-	if err != nil {
-		t.Fatalf("detect: %v", err)
-	}
-	got := flaggedIDSet(items)
-	if !got[untouched] {
-		t.Error("in_progress with 0 hours should flag")
-	}
-	if got[touched] {
-		t.Error("in_progress with hours must not flag")
-	}
-	if !got[noPlatform] {
-		t.Error("in_progress with no platform rows should flag (COALESCE(SUM)=0)")
 	}
 }
 
@@ -318,49 +233,47 @@ func TestDetectUnratedAfterFinishing(t *testing.T) {
 	ctx := context.Background()
 	userID := seedUser(t)
 
-	unrated := seedUserGame(t, userID, 1) // completed, no rating → flags
-	setStatus(t, unrated, "completed")
+	unrated := seedUserGame(t, userID, 1)
+	setCompletion(t, unrated, "completable", "completed", false)
 
-	rated := seedUserGame(t, userID, 2) // completed, rated → clean
-	setStatus(t, rated, "completed")
+	rated := seedUserGame(t, userID, 2)
+	setCompletion(t, rated, "completable", "completed", false)
 	if _, err := testDB.NewRaw(`UPDATE user_games SET personal_rating = 8 WHERE id = ?`, rated).Exec(ctx); err != nil {
 		t.Fatal(err)
 	}
 
-	dropped := seedUserGame(t, userID, 3) // dropped is NOT in this check's finished set → clean
-	setStatus(t, dropped, "dropped")
+	retiredIncomplete := seedUserGame(t, userID, 3)
+	setCompletion(t, retiredIncomplete, "completable", "incomplete", true)
 
-	masteredUnrated := seedUserGame(t, userID, 4) // mastered, no rating → flags
-	setStatus(t, masteredUnrated, "mastered")
-
-	dominatedUnrated := seedUserGame(t, userID, 5) // dominated, no rating → flags
-	setStatus(t, dominatedUnrated, "dominated")
+	expert := seedUserGame(t, userID, 4)
+	setCompletion(t, expert, "open_ended", "unknown", false)
+	if _, err := testDB.NewRaw(`UPDATE user_games SET mastery = 'expert' WHERE id = ?`, expert).Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	retiredCompleted := seedUserGame(t, userID, 5)
+	setCompletion(t, retiredCompleted, "completable", "completed", true)
 
 	items, err := detectUnratedAfterBeating(ctx, testDB, userID)
 	if err != nil {
 		t.Fatalf("detect: %v", err)
 	}
 	got := flaggedIDSet(items)
-	if !got[unrated] {
-		t.Error("completed unrated game should flag")
+	if !got[unrated] || !got[retiredCompleted] || len(got) != 2 {
+		t.Fatalf("flagged = %v, want explicitly completed unrated games %s and %s", got, unrated, retiredCompleted)
 	}
-	if got[rated] {
-		t.Error("rated game must not flag")
-	}
-	if got[dropped] {
-		t.Error("dropped game must not flag (only completed/mastered/dominated)")
-	}
-	if !got[masteredUnrated] {
-		t.Error("mastered unrated game should flag")
-	}
-	if !got[dominatedUnrated] {
-		t.Error("dominated unrated game should flag")
+}
+
+func TestActivityAndAchievementEvidenceHaveNoStatusFix(t *testing.T) {
+	for _, id := range []string{"played-but-not-started", "in-progress-untouched", "achievements-complete-not-dominated"} {
+		if _, ok := Lookup(id); ok {
+			t.Errorf("obsolete play status fix still available: %s", id)
+		}
 	}
 }
 
 func TestRegistryComplete(t *testing.T) {
-	if len(Registry()) != 12 {
-		t.Fatalf("expected 12 checks, got %d", len(Registry()))
+	if len(Registry()) != 9 {
+		t.Fatalf("expected 9 checks, got %d", len(Registry()))
 	}
 	seen := map[string]bool{}
 	for _, c := range Registry() {

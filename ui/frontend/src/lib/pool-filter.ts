@@ -5,6 +5,10 @@ import { achievementFacetsActive, pickAchievementFacets } from '@/lib/achievemen
 export function cardHasFacets(c: FilterCard): boolean {
   return (
     (c.play_status?.length ?? 0) > 0 ||
+    (c.engagement?.length ?? 0) > 0 ||
+    (c.completion_type?.length ?? 0) > 0 ||
+    (c.completion_status?.length ?? 0) > 0 ||
+    (c.mastery?.length ?? 0) > 0 ||
     (c.genre?.length ?? 0) > 0 ||
     (c.theme?.length ?? 0) > 0 ||
     (c.tag?.length ?? 0) > 0 ||
@@ -26,6 +30,10 @@ export function cardHasFacets(c: FilterCard): boolean {
 function cleanCard(c: FilterCard): FilterCard {
   const out: FilterCard = {};
   if (c.play_status?.length) out.play_status = c.play_status;
+  if (c.engagement?.length) out.engagement = c.engagement;
+  if (c.completion_type?.length) out.completion_type = c.completion_type;
+  if (c.completion_status?.length) out.completion_status = c.completion_status;
+  if (c.mastery?.length) out.mastery = c.mastery;
   if (c.genre?.length) out.genre = c.genre;
   if (c.theme?.length) out.theme = c.theme;
   if (c.tag?.length) out.tag = c.tag;

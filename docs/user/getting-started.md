@@ -12,7 +12,7 @@ If you've just got an account, here's your first ten minutes:
 1. **Sign in** with your username and password.
 2. **Choose how to fill your library.** If your collection already lives on Steam, GOG, Epic, PlayStation, Humble Bundle, or Amazon Games, go to **Sync** and connect an account — for most people that's the quickest way to get going, since it pulls your whole purchase history in at once. If you only want to track a handful of titles, use **Add Game** to search for them instead. You can do both, and add more anytime.
 3. **Match the games a sync could not.** A sync brings most games in automatically; the few it can't match wait in an **Unmatched** list on the storefront's page for you to match or skip. Syncs keep running meanwhile, and the next one tries to match them again.
-4. **Explore your Library.** Browse, search, and filter your collection, and start tracking where you are with each game using its **play status**.
+4. **Explore your Library.** Browse, search, and filter your collection, and start tracking where you are with each game using its **engagement and completion**.
 
 The rest of this guide is reference detail — read the parts you need when you need them.
 
@@ -46,7 +46,7 @@ Move with the arrow keys, press **Enter** to pick, and **Esc** to close. Opened 
 
 An item that has a shortcut of its own shows it.
 
-Type to find games in your library and wishlist by title, DLC and every version included, and pools by name. A game shows its play status and the platforms you have it on, or that it's on your wishlist. Titles match [as they do in the library](library.md#searching-by-title), except that your notes aren't searched. Titles that start with what you typed come first, and at most 20 games are shown. When you go back from a game you opened this way, you return to the game whose page you were on, or else to your library.
+Type to find games in your library and wishlist by title, DLC and every version included, and pools by name. A game shows its activity and status and the platforms you have it on, or that it's on your wishlist. Titles match [as they do in the library](library.md#searching-by-title), except that your notes aren't searched. Titles that start with what you typed come first, and at most 20 games are shown. When you go back from a game you opened this way, you return to the game whose page you were on, or else to your library.
 
 The last item, **Add '…'**, opens Add Game with what you typed already filled in.
 
@@ -54,7 +54,7 @@ The last item, **Add '…'**, opens Add Game with what you typed already filled 
 
 On a game's page, the menu starts with actions on that game. In the library, on the wishlist and in a pool, it does so for the game that has the keyboard focus: move to one with **Tab** or [**J** and **K**](#keyboard-shortcuts), then open the menu.
 
-- **Set play status…** — pick a [status](library.md#tracking-your-progress), and the menu closes. A status that finishes the game [takes it out of its pools](planning.md#when-you-finish-a-game).
+- **Set play status…** — change a [completion, mastery or retirement choice](library.md#tracking-your-progress), and the menu closes. Engagement updates from your play history.
 - **Set rating…** — pick 1 to 5 stars, or no rating.
 - **Love** or **Unlove**.
 - **Pools…** and **Tags…** — a checklist of your pools or tags. Check one to add it, uncheck it to remove it; each change is saved at once, and the list stays open for more. Type a name that doesn't exist yet to create it.
@@ -82,7 +82,7 @@ Single keys take you around the app without opening the Command menu. Press **?*
 | Arrow keys | Move from the focused game or pool by row and column |
 | **Enter** / **Esc** | Open the focused game or pool / drop the focus |
 | **Space** | On the drag handle of a pool, or of a game in a pool: pick it up, and drop it again. The arrow keys move it, **Esc** puts it back. **Shift Tab** goes from a pool or game to its handle |
-| **S** / **P** / **T** | Set the play status / choose the pools / choose the tags of the game |
+| **S** / **P** / **T** | Change status / choose the pools / choose the tags of the game |
 | **L** | Love or unlove the game |
 | **E** | Edit the game |
 | **/** | Go to the search box on the Library, Tags, Add Game and User Management pages |
@@ -99,7 +99,7 @@ The single keys do nothing while you're typing in a text field, while a dialog o
 
 ### The dashboard
 
-The dashboard shows the games you're playing now, your totals, how your games are spread over the play statuses, your top genres and a few personal stats. It also has three shelves of games from your library:
+The dashboard shows the games you're playing now, your totals, how your games are spread across engagement and completion outcomes, your top genres and a few personal stats. It also has three shelves of games from your library:
 
 - **Almost there** — games with 1 to 5 achievements left to unlock, the highest percentage first.
 - **100% achievements** — games where you've unlocked every achievement, the most played first. If an update adds achievements to a game, it leaves this shelf until you've unlocked those too.

@@ -49,7 +49,8 @@
     "descending": "Descendente",
     "sortBy": "Ordenar por",
     "orderAscending": "Orden: ascendente",
-    "orderDescending": "Orden: descendente"
+    "orderDescending": "Orden: descendente",
+    "last_played": "Última partida"
   },
   "cancel": "Cancelar",
   "clear": "Borrar",

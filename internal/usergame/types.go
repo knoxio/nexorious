@@ -23,9 +23,20 @@ const (
 )
 
 type PlatformInput struct {
-	Platform        *string
-	Storefront      *string
-	HoursPlayed     *float64
+	Platform    *string
+	Storefront  *string
+	HoursPlayed *float64
+	// PlaytimeKnown distinguishes a reported zero from a missing total.
+	// Positive hours are always historical evidence.
+	PlaytimeKnown bool
+	// LastPlayedAt records an exact play timestamp. The sync path merges
+	// monotonically; a manual UpdatePlatform can correct or clear it.
+	LastPlayedAt      *time.Time
+	ClearLastPlayedAt bool
+	// ActivityAfter and ActivityBefore bound an observed play without an
+	// exact timestamp. Both must be supplied, or neither.
+	ActivityAfter   *time.Time
+	ActivityBefore  *time.Time
 	OwnershipStatus *enum.OwnershipStatus
 	IsAvailable     *bool
 	AcquiredDate    *time.Time
@@ -62,11 +73,13 @@ type AcquireParams struct {
 	// Meta fields — used by ModeCreate and ModeImport to initialise the
 	// user_games row on a fresh insert. Ignored on ModeUpsert (sync creates the
 	// row with column defaults) and on the conflict path (the existing row wins).
-	PlayStatus     *enum.PlayStatus
-	PersonalRating *int32
-	IsLoved        bool
-	PersonalNotes  *string // HTML; stored cleaned by internal/notehtml
-	IsWishlisted   bool
+	PlayStatus       *enum.PlayStatus
+	Status           StatusFields
+	LegacyPlayStatus *enum.PlayStatus
+	PersonalRating   *int32
+	IsLoved          bool
+	PersonalNotes    *string // HTML; stored cleaned by internal/notehtml
+	IsWishlisted     bool
 
 	// CreatedAt / UpdatedAt seed the timestamps on a ModeImport insert so
 	// imported rows round-trip their original timestamps. Nil falls through to
@@ -95,10 +108,6 @@ type PlatformChange struct {
 	// to subscription (ADR 0018) or owned or subscription to no_longer_owned
 	// (ADR 0020).
 	OwnershipChanged bool
-	// HoursIncreased is true when the merge raised the Copy's playtime: a new
-	// Copy with hours above 0, or stored hours that went up. Only a raise
-	// promotes a Not Started game (#2051).
-	HoursIncreased bool
-	OldOwnership   *enum.OwnershipStatus
-	NewOwnership   *enum.OwnershipStatus
+	OldOwnership     *enum.OwnershipStatus
+	NewOwnership     *enum.OwnershipStatus
 }

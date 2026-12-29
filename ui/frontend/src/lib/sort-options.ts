@@ -5,6 +5,7 @@ export type SortField =
   | 'personal_rating'
   | 'release_date'
   | 'hours_played'
+  | 'last_played'
   | 'rating_average'
   | 'achievement_pct'
   | 'achievements_missing';
@@ -20,6 +21,7 @@ export const DEFAULT_SORT_ORDER: Record<SortField, SortOrder> = {
   personal_rating: 'desc',
   release_date: 'desc',
   hours_played: 'desc',
+  last_played: 'desc',
   rating_average: 'desc',
   // Nearest 100% first; games without Achievement progress sort last either way.
   achievement_pct: 'desc',

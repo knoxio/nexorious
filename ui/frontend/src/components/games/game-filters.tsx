@@ -19,7 +19,14 @@ import {
   useFilterOptions,
   usePools,
 } from '@/hooks';
-import { OwnershipStatus, type LibraryKind } from '@/types';
+import {
+  OwnershipStatus,
+  ENGAGEMENT_STATUSES,
+  COMPLETION_TYPES,
+  COMPLETION_STATUSES,
+  MASTERY_LEVELS,
+  type LibraryKind,
+} from '@/types';
 import { PLAY_STATUSES } from '@/lib/play-status';
 import { OwnershipStatusSelectItems } from '@/components/status-select-items';
 import {
@@ -47,6 +54,10 @@ import { AchievementFilterSection } from '@/components/achievement-filter-sectio
 export interface GameFiltersProps {
   filters: {
     search: string;
+    engagement?: string[];
+    completionType?: string[];
+    completionStatus?: string[];
+    mastery?: string[];
     status?: string[]; // Multi-select play statuses (OR-within-facet)
     ownershipStatus?: OwnershipStatus; // Filter by ownership status (matches if ANY platform has this status)
     isLoved?: boolean; // Filter by whether the game is marked as loved
@@ -136,11 +147,31 @@ export function GameFilters({
         ]
       : [];
   const playStatusOptions = PLAY_STATUSES.map((s) => ({ value: s, label: playStatusLabel(s) }));
+  const engagementOptions = ENGAGEMENT_STATUSES.map((s) => ({
+    value: s,
+    label: t(`engagement.status.${s}`),
+  }));
+  const completionTypeOptions = COMPLETION_TYPES.map((s) => ({
+    value: s,
+    label: t(`engagement.types.${s}`),
+  }));
+  const completionStatusOptions = COMPLETION_STATUSES.map((s) => ({
+    value: s,
+    label: t(`engagement.outcome.${s}`),
+  }));
+  const masteryOptions = MASTERY_LEVELS.map((s) => ({
+    value: s,
+    label: t(`engagement.levels.${s}`),
+  }));
 
   const clearFilters = () => {
     onFiltersChange({
       search: '',
       status: [],
+      ...(filters.engagement && { engagement: [] }),
+      ...(filters.completionType && { completionType: [] }),
+      ...(filters.completionStatus && { completionStatus: [] }),
+      ...(filters.mastery && { mastery: [] }),
       ownershipStatus: undefined,
       isLoved: undefined,
       kind: undefined,
@@ -166,6 +197,10 @@ export function GameFilters({
   const multiFacet = (
     field:
       | 'status'
+      | 'engagement'
+      | 'completionType'
+      | 'completionStatus'
+      | 'mastery'
       | 'platforms'
       | 'storefronts'
       | 'genres'
@@ -175,11 +210,12 @@ export function GameFilters({
       | 'tags'
       | 'pools',
     options: MultiSelectOption[],
+    heading?: string,
   ) => {
     for (const value of filters[field] ?? []) {
       chips.push({
         key: `${field}:${value}`,
-        label: labelOf(options, value),
+        label: heading ? `${heading}: ${labelOf(options, value)}` : labelOf(options, value),
         remove: () =>
           onFiltersChange({
             ...filters,
@@ -188,6 +224,10 @@ export function GameFilters({
       });
     }
   };
+  multiFacet('engagement', engagementOptions, t('engagement.engagement'));
+  multiFacet('completionType', completionTypeOptions, t('engagement.completionType'));
+  multiFacet('completionStatus', completionStatusOptions, t('engagement.completionStatus'));
+  multiFacet('mastery', masteryOptions, t('engagement.mastery'));
   multiFacet('status', playStatusOptions);
   if (filters.ownershipStatus) {
     chips.push({
@@ -287,6 +327,30 @@ export function GameFilters({
               <SheetTitle>{t('filters.button')}</SheetTitle>
             </SheetHeader>
             <div className="flex flex-col gap-4 px-5 py-4 [&_button[role=combobox]]:w-full">
+              <MultiSelectFilter
+                label={t('engagement.engagement')}
+                options={engagementOptions}
+                selected={filters.engagement ?? []}
+                onChange={(selected) => onFiltersChange({ ...filters, engagement: selected })}
+              />
+              <MultiSelectFilter
+                label={t('engagement.completionType')}
+                options={completionTypeOptions}
+                selected={filters.completionType ?? []}
+                onChange={(selected) => onFiltersChange({ ...filters, completionType: selected })}
+              />
+              <MultiSelectFilter
+                label={t('engagement.completionStatus')}
+                options={completionStatusOptions}
+                selected={filters.completionStatus ?? []}
+                onChange={(selected) => onFiltersChange({ ...filters, completionStatus: selected })}
+              />
+              <MultiSelectFilter
+                label={t('engagement.mastery')}
+                options={masteryOptions}
+                selected={filters.mastery ?? []}
+                onChange={(selected) => onFiltersChange({ ...filters, mastery: selected })}
+              />
               <MultiSelectFilter
                 label={t('filters.playStatus')}
                 options={playStatusOptions}

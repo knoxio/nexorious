@@ -98,7 +98,7 @@
       "gameMode": "Game Mode",
       "perspective": "Perspective",
       "tag": "Tag",
-      "playStatus": "Play status"
+      "playStatus": "Legacy play status"
     },
     "ratingMin": "Rating min",
     "ratingMax": "Rating max",
@@ -252,18 +252,6 @@
       "invalid-storefront-for-platform": {
         "title": "Invalid storefront for platform",
         "description": "This game has a platform and storefront that don't go together (like a PlayStation game on Steam)."
-      },
-      "played-but-not-started": {
-        "title": "Played but \"not started\"",
-        "description": "Marked as not started, but it already has playtime logged."
-      },
-      "in-progress-untouched": {
-        "title": "In progress but never touched",
-        "description": "Marked as in progress, but it has no playtime logged."
-      },
-      "achievements-complete-not-dominated": {
-        "title": "100% achievements but not Dominated",
-        "description": "You've unlocked every achievement, but this game isn't marked as Dominated."
       },
       "unrated-after-finishing": {
         "title": "Unrated after beating",

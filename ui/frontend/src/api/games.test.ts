@@ -314,6 +314,29 @@ describe('games.ts', () => {
       expect(result).toBeDefined();
     });
 
+    it('combines independent status facets as repeated server query parameters', async () => {
+      let query: URLSearchParams | undefined;
+      server.use(
+        http.get(`${API_URL}/user-games`, ({ request }) => {
+          query = new URL(request.url).searchParams;
+          return HttpResponse.json({ user_games: [], total: 0, page: 1, per_page: 25, pages: 0 });
+        }),
+      );
+      await getUserGames({
+        engagement: ['playing', 'active'],
+        completionType: ['open_ended'],
+        completionStatus: ['completed'],
+        mastery: ['expert'],
+        sortBy: 'last_played',
+      });
+      expect(query?.getAll('engagement')).toEqual(['playing', 'active']);
+      expect(query?.getAll('completion_type')).toEqual(['open_ended']);
+      expect(query?.getAll('completion_status')).toEqual(['completed']);
+      expect(query?.getAll('mastery')).toEqual(['expert']);
+      expect(query?.get('sort_by')).toBe('last_played');
+      expect(query?.has('play_status')).toBe(false);
+    });
+
     it('handles mixed array and single value params', async () => {
       server.use(
         http.get(`${API_URL}/user-games`, ({ request }) => {
@@ -577,6 +600,24 @@ describe('games.ts', () => {
       await updateUserGame('user-game-123', { hoursPlayed: 100 });
     });
 
+    it('can clear mastery and restore a game without changing its completion', async () => {
+      let body: unknown;
+      server.use(
+        http.put(`${API_URL}/user-games/user-game-123`, async ({ request }) => {
+          body = await request.json();
+          return HttpResponse.json({
+            ...mockUserGameApi,
+            completion_status: 'completed',
+            mastery: null,
+            retired: false,
+          });
+        }),
+      );
+      const result = await updateUserGame('user-game-123', { mastery: null, retired: false });
+      expect(body).toEqual({ mastery: null, retired: false });
+      expect(result.completion_status).toBe('completed');
+    });
+
     it('can set personal_rating to null', async () => {
       server.use(
         http.put(`${API_URL}/user-games/user-game-123`, async ({ request }) => {
@@ -776,6 +817,18 @@ describe('games.ts', () => {
   });
 
   describe('bulkUpdateUserGames', () => {
+    it('bulk classifies without writing legacy status, activity or mastery', async () => {
+      let body: unknown;
+      server.use(
+        http.put(`${API_URL}/user-games/bulk-update`, async ({ request }) => {
+          body = await request.json();
+          return HttpResponse.json({ updated: 2 });
+        }),
+      );
+      await bulkUpdateUserGames(['one', 'two'], { completionType: 'open_ended' });
+      expect(body).toEqual({ ids: ['one', 'two'], updates: { completion_type: 'open_ended' } });
+    });
+
     it('sends the ids and the play status, and returns how many were updated', async () => {
       let body: unknown;
       server.use(
@@ -885,6 +938,22 @@ describe('games.ts', () => {
 
       expect(result.id).toBe('ugp-1');
       expect(result.platform).toBe('pc');
+    });
+
+    it('does not invent playtime for a new copy and keeps an explicit zero', async () => {
+      const bodies: unknown[] = [];
+      server.use(
+        http.post(`${API_URL}/user-games/user-game-123/platforms`, async ({ request }) => {
+          bodies.push(await request.json());
+          return HttpResponse.json(mockUserGamePlatformApi);
+        }),
+      );
+      await addPlatformToUserGame('user-game-123', { platform: 'pc' });
+      await addPlatformToUserGame('user-game-123', { platform: 'pc', hoursPlayed: 0 });
+      expect(bodies).toEqual([
+        { platform: 'pc', is_available: true },
+        { platform: 'pc', is_available: true, hours_played: 0 },
+      ]);
     });
 
     it('sends ownership_status and acquired_date when provided', async () => {

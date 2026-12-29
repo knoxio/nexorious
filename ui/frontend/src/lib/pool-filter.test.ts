@@ -63,3 +63,22 @@ describe('achievement facets in a card', () => {
     expect(sanitizeFilter({ filters: [card] })).toEqual({ filters: [card] });
   });
 });
+
+describe('independent status facets in a card', () => {
+  it.each<FilterCard>([
+    { engagement: ['playing'] },
+    { completion_type: ['open_ended'] },
+    { completion_status: ['completed'] },
+    { mastery: ['expert'] },
+  ])('counts and preserves an individual facet', (card) => {
+    expect(cardHasFacets(card)).toBe(true);
+    expect(sanitizeFilter({ filters: [card] })).toEqual({ filters: [card] });
+  });
+
+  it('preserves ambiguous legacy selections alongside new status facets', () => {
+    const filters = [{ play_status: ['in_progress'], engagement: ['active'], mastery: [] }];
+    expect(sanitizeFilter({ filters })).toEqual({
+      filters: [{ play_status: ['in_progress'], engagement: ['active'] }],
+    });
+  });
+});

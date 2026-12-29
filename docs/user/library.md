@@ -23,14 +23,14 @@ Add it, and it lands in your collection. If a game genuinely isn't in IGDB you w
 
 ## Viewing and editing a game
 
-Click any game to open its page. You'll see the cover, the metadata pulled from IGDB (publisher, genres, release date, game modes, and so on), a link to its IGDB page, your play status and rating, and a row for each platform you own it on — including any direct links to the game's page on the storefronts you bought it from.
+Click any game to open its page. You'll see the cover, the metadata pulled from IGDB (publisher, genres, release date, game modes, and so on), a link to its IGDB page, your engagement, completion and rating, and a row for each platform you own it on — including any direct links to the game's page on the storefronts you bought it from.
 
 Press **Edit** to change your own details:
 
-- **Play status** — where you are with the game (see below).
+- **Engagement & completion** — see your recent activity, classify whether a game has a finish line, record a completion, assess your mastery or retire a game.
 - **Rating** — your personal score, one to five stars.
 - **Loved** — mark a game as a favourite.
-- **Copies** — add or remove copies of the game. Each copy is one platform, and optionally the storefront you got it from; for each one set how you own it (owned, borrowed, rented, via a subscription, or no longer owned), the date you acquired it, and hours played. When you choose a platform, the ones IGDB lists for the game come first. Hours for a synced Steam game are filled in from Steam and can't be edited by hand.
+- **Copies** — add or remove copies of the game. Each copy is one platform, and optionally the storefront you got it from; for each one set how you own it (owned, borrowed, rented, via a subscription, or no longer owned), the date you acquired it, hours played and the last time you played. When you choose a platform, the ones IGDB lists for the game come first. Hours for a synced Steam game are filled in from Steam and can't be edited by hand.
 - **Tags** — attach your own labels, creating new ones inline as you go.
 - **Notes** — free-form notes, with basic formatting.
 
@@ -38,7 +38,7 @@ Total hours played is shown as the sum across all your copies, so you don't add 
 
 ### DLC and expansions
 
-A game's DLC and expansions are games of their own on IGDB, so you add one like any game, and it gets its own play status, copies, tags and notes. A game's page lists the DLC you've added, or wishlisted, as cards under **DLC & expansions**; each shows its play status and opens its page. A DLC's page links back to the game it belongs to.
+A game's DLC and expansions are games of their own on IGDB, so you add one like any game, and it gets its own status, copies, tags and notes. A game's page lists the DLC you've added, or wishlisted, as cards under **DLC & expansions**; each shows its status and opens its page. A DLC's page links back to the game it belongs to.
 
 To find a game's DLC, use **Add DLC** on its page. It looks the game's DLC and expansions up on IGDB, marks the ones you already have, and adds the others like any game. When you own the game on one of the DLC's platforms, that copy is ticked for the DLC, in the platform's own store if your copy is physical; with several copies, you tick where you have the DLC. Cosmetic packs, ports and mods aren't listed, and episodes count as games of their own. The button is shown only on a game IGDB lists DLC for, and only with IGDB. A game's metadata refresh notices DLC released after you added it, so the button appears within a day of IGDB listing the game's first DLC.
 
@@ -48,16 +48,10 @@ To remove a game entirely, use the **Remove** button on its page.
 
 Nexorious is as much about working through your backlog as cataloguing it. The main tracking tools are:
 
-- **Play status** — where you are with a game. Use whichever values make sense to you; the nine options mean:
-  - *Not Started* — owned but not yet started.
-  - *In Progress* — currently playing, for the first time.
-  - *Completed* — finished the main story.
-  - *Mastered* — finished the main story **and all side quests**.
-  - *Dominated* — Mastered **and** earned every trophy/achievement (100%).
-  - *Shelved* — on hold, but you intend to return to it later.
-  - *Dropped* — stopped playing, whether you gave up or the game has no end (a multiplayer or live-service game you've left).
-  - *Not Interested* — a game you own but never mean to play, such as a free claim or part of a bundle. It's hidden from the library unless you pick it in the play status filter, and it doesn't count towards your Pile of Shame or completion rate. If its playtime goes up later, it moves to *In Progress*.
-  - *Replaying* — playing a game through again. When you finish, set it back to *Completed*, *Mastered* or *Dominated*. If you stop partway, set it back to the status it had before rather than *Dropped*, so the record that you beat it stays. A game you'd like to replay some day goes in a [pool](planning.md) instead.
+- **Engagement** — updates automatically from reliable play history across copies. *Playing* means within the last 14 days, *Active* means 14 to under 30 days, *Recently played* means 30 to under 180 days, and *Parked* means 180 days or more. *Played previously* means there is play evidence without a credible date; *Unplayed* means reliable evidence of zero play, and *Unknown* means the available evidence is insufficient. A historical import of lifetime hours does not set the last-played date. If you want to stop receiving a game's recommendations, manually **Retire** it; restoring it is also manual, even if you play it again.
+- **Completion type** — *Completable* for a game with a campaign or achievable main goal, *Open-ended* for a game without one, or *Unclassified* if you haven't decided.
+- **Completion** — *Unknown*, *Incomplete*, or *Completed*. Mark a game completed when you've achieved the goal that matters to you, and record the date if known. Replaying does not clear completion.
+- **Mastery** — optional self-assessment, from *Unfamiliar* through *Familiar*, *Proficient*, and *Expert*. It is independent of completion and achievement counts.
 - **Rating** — your own one-to-five-star score, separate from the IGDB community rating shown alongside it.
 - **Hours played** — tracked per platform, and summed for you.
 - **Achievements** — how many of a game's achievements you've unlocked, out of how many there are, filled in by a [sync](sync.md) from a storefront that reports them (Steam, Epic Games Store, PlayStation Store, where they are your trophies, and Microsoft Store). When you have a game from several storefronts, the copy with the highest share unlocked counts; the counts are never added together, since each storefront has its own list. A game no sync has counts for shows none, which isn't the same as 0%.
@@ -68,17 +62,17 @@ Nexorious is as much about working through your backlog as cataloguing it. The m
 
 The **Library** page is built for digging through a large collection. At the top you have a [search box](#searching-by-title), a sort control with a direction toggle, and a switch between grid and list views.
 
-You can filter by play status, ownership status, platform, and whether a game is loved, and open a "more filters" section for storefront, genre, game mode, theme, player perspective, tags, and [pools](planning.md#seeing-pools-from-the-library). Combine as many as you like; a clear-filters control resets them. Large collections are paged, and you can choose how many games to show at once.
+You can filter by engagement, completion type, completion, mastery, ownership status, platform, and whether a game is loved, and open a "more filters" section for storefront, genre, game mode, theme, player perspective, tags, and [pools](planning.md#seeing-pools-from-the-library). Combine as many as you like; a clear-filters control resets them. Large collections are paged, and you can choose how many games to show at once.
 
 The library shows only games until you change the games and DLC filter: pick **DLC only** to see your DLC, or **Games and DLC** to see both. The DLC you've added still shows on its game's page.
 
-IGDB often has a game more than once: the original and its Game of the Year edition, ports to other platforms, re-releases. Each of these versions you have is its own game in your library, with its own play status, copies and notes. Turn on **Show each game once** in the filters to list a game you own in several versions once, marked with how many versions you own. Your other filters apply first, so filtering on *Not Started* shows a game by a version you haven't started. Selecting all selects only the games listed, and your stats still count every version. A game's page lists your other versions of it. Remakes and remasters are games of their own: a game's page lists the ones you own, and a remake's page links to the game it remakes, or to that game's IGDB page when you don't own it. Games added before this was recorded are grouped after their next metadata refresh.
+IGDB often has a game more than once: the original and its Game of the Year edition, ports to other platforms, re-releases. Each of these versions you have is its own game in your library, with its own status, copies and notes. Turn on **Show each game once** in the filters to list a game you own in several versions once, marked with how many versions you own. Your other filters apply first, so filtering on *Unplayed* shows a game by a version you haven't played. Selecting all selects only the games listed, and your stats still count every version. A game's page lists your other versions of it. Remakes and remasters are games of their own: a game's page lists the ones you own, and a remake's page links to the game it remakes, or to that game's IGDB page when you don't own it. Games added before this was recorded are grouped after their next metadata refresh.
 
 The **Achievements** filters find games by their achievement counts: **Games with achievements**, a range of achievements missing, and a range of the percentage unlocked, each end included. The shortcuts fill them in: **100%** (no achievements missing), **Almost there** (1 to 5 missing) and **Barely started** (10% or less). Any of them leaves out games without achievement counts. Sort by **Achievements (%)** or **Achievements Missing** to bring the games nearest 100% to the top or bottom; games without achievement counts come last either way. In the list view, the **Achievements** column shows how many you've unlocked out of the total, and its header sorts by the percentage. With **Show each game once** on, a game is listed by the version that matches, so **100%** shows the version you finished.
 
-Games marked *Not Interested* are hidden until you pick that status in the play status filter; pick it alone to see only those games, or alongside other statuses to see them together.
+Retired games remain in your collection. Filter by **Retired** to review or restore them. Older play status filters remain available for compatibility with saved views; new status decisions are made using the independent fields.
 
-Selecting several games at once lets you act on them together — change their play status or remove them in bulk — which saves a lot of clicking when tidying up.
+Select several games and use **Change status** to update one independent field at a time. A confirmation shows the intended change and the number of selected games. Filter **Completion type** by *Unclassified* to review a large library in batches. You can also retire or restore games, or remove them in bulk.
 
 ### Searching by title
 
@@ -106,11 +100,8 @@ The checks come in two tiers:
 | Impossible acquired date | Inconsistency | A date you got the game that is in the future, or before the game was released | — |
 | Invalid storefront for platform | Inconsistency | A copy whose platform and storefront don't go together, like a PlayStation game on Steam | — |
 | Matched to another game than its store | Inconsistency | A storefront entry matched to another game than the one its store's ID names, another version of it included | — |
-| Played but "not started" | Smell | A game marked **Not Started** that has playtime | Sets it to **In Progress** |
-| In progress but never touched | Smell | A game marked **In Progress** with no playtime | Sets it to **Not Started** |
-| 100% achievements but not Dominated | Smell | A game with every achievement unlocked that is marked **Not Started**, **In Progress**, **Completed**, **Mastered** or **Shelved**. A game without achievement counts is never flagged | Sets it to **Dominated**, which also takes it out of its [pools](planning.md), unless it was **Completed** or **Mastered**: those left their pools already, and one you added back stays |
-| Unrated after beating | Smell | A game you beat (**Completed**, **Mastered** or **Dominated**) that has no rating | — |
-| Unfinished DLC | Smell | A game you beat with DLC in your library that you haven't finished (**Not Started**, **In Progress**, **Shelved** or **Replaying**). DLC you **Dropped** or are **Not Interested** in, DLC on your wishlist and DLC you haven't added never count | — |
+| Unrated after beating | Smell | A game you explicitly completed that has no rating | — |
+| Unfinished DLC | Smell | A completed, non-retired game with DLC in your library whose completion is still unknown or incomplete. Retired or open-ended DLC, wishlisted DLC and DLC you have not added are excluded | — |
 
 Open a check to see the games it flags. For a check with an auto-fix, **Apply** fixes one game, and **Apply to all** fixes every game the check flags. A check without one leaves the fix to you: open the game and edit it.
 

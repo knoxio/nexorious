@@ -11,7 +11,8 @@ export type DashboardSectionId =
   | 'figures'
   | 'status_breakdown'
   | 'top_genres'
-  | 'personal_stats';
+  | 'personal_stats'
+  | 'discovery';
 
 export interface DashboardSectionState {
   section: DashboardSectionId;

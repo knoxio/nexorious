@@ -46,6 +46,7 @@ var validDashboardSections = map[string]bool{
 	"almost_there":          true,
 	"achievements_complete": true,
 	"loved":                 true,
+	"discovery":             true,
 	"top_genres":            true,
 	"personal_stats":        true,
 }

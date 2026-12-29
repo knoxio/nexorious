@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -30,6 +31,14 @@ func newGameShowCmd() *cobra.Command {
 			fmt.Fprintf(out, "%s\n", u.Title())
 			fmt.Fprintf(out, "  id:      %s\n", u.ID)
 			fmt.Fprintf(out, "  status:  %s\n", statusOf(u))
+			if u.Engagement != "" {
+				fmt.Fprintf(out, "  engagement: %s\n", u.Engagement)
+				fmt.Fprintf(out, "  completion: %s (%s)\n", u.CompletionStatus, u.CompletionType)
+				fmt.Fprintf(out, "  mastery: %s\n", deref(u.Mastery))
+				if u.LastPlayedAt != nil {
+					fmt.Fprintf(out, "  last played: %s\n", u.LastPlayedAt.Format(time.RFC3339))
+				}
+			}
 			fmt.Fprintf(out, "  rating:  %s\n", ratingOf(u))
 			fmt.Fprintf(out, "  loved:   %t\n", u.IsLoved)
 			fmt.Fprintf(out, "  hours:   %s\n", strconv.FormatFloat(u.HoursPlayed, 'f', -1, 64))

@@ -8,6 +8,7 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/uptrace/bun"
 
+	"github.com/drzero42/nexorious/internal/activity"
 	"github.com/drzero42/nexorious/internal/auth"
 	"github.com/drzero42/nexorious/internal/db/models"
 	"github.com/drzero42/nexorious/internal/enum"
@@ -37,14 +38,19 @@ type searchResponse struct {
 
 // searchGame is a found game: what the Command menu shows of it.
 type searchGame struct {
-	ID           string             `json:"id" bun:"id"`
-	Title        string             `json:"title" bun:"title"`
-	ReleaseDate  *time.Time         `json:"release_date" bun:"release_date"`
-	CoverArtURL  *string            `json:"cover_art_url" bun:"cover_art_url"`
-	IgdbGameType *int16             `json:"igdb_game_type" bun:"igdb_game_type"`
-	PlayStatus   *enum.PlayStatus   `json:"play_status" bun:"play_status"`
-	IsWishlisted bool               `json:"is_wishlisted" bun:"is_wishlisted"`
-	Platforms    []platformResponse `json:"platforms" bun:"-"`
+	ID               string                `json:"id" bun:"id"`
+	Title            string                `json:"title" bun:"title"`
+	ReleaseDate      *time.Time            `json:"release_date" bun:"release_date"`
+	CoverArtURL      *string               `json:"cover_art_url" bun:"cover_art_url"`
+	IgdbGameType     *int16                `json:"igdb_game_type" bun:"igdb_game_type"`
+	PlayStatus       *enum.PlayStatus      `json:"play_status" bun:"play_status"`
+	Engagement       enum.Engagement       `json:"engagement" bun:"engagement"`
+	CompletionStatus enum.CompletionStatus `json:"completion_status" bun:"completion_status"`
+	CompletionType   enum.CompletionType   `json:"completion_type" bun:"completion_type"`
+	Mastery          *enum.Mastery         `json:"mastery" bun:"mastery"`
+	Retired          bool                  `json:"retired" bun:"retired"`
+	IsWishlisted     bool                  `json:"is_wishlisted" bun:"is_wishlisted"`
+	Platforms        []platformResponse    `json:"platforms" bun:"-"`
 }
 
 type searchPool struct {
@@ -72,7 +78,8 @@ func (h *SearchHandler) HandleSearch(c *echo.Context) error {
 	games := h.db.NewSelect().
 		TableExpr("user_games AS ug").
 		Join("JOIN games AS g ON g.id = ug.game_id").
-		ColumnExpr("ug.id, g.title, g.release_date, g.cover_art_url, g.igdb_game_type, ug.play_status, ug.is_wishlisted").
+		ColumnExpr("ug.id, g.title, g.release_date, g.cover_art_url, g.igdb_game_type, ug.play_status, ug.is_wishlisted, ug.completion_status, ug.completion_type, ug.mastery, ug.retired").
+		ColumnExpr(activity.EngagementSQL+" AS engagement", time.Now().UTC()).
 		Where("ug.user_id = ?", userID).
 		Where(match, args...)
 	if err := filter.OrderTitleMatches(games, "g.title", query).

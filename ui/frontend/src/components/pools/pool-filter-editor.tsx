@@ -28,6 +28,12 @@ import { invalidAchievementFacet, withoutAchievementFacets } from '@/lib/achieve
 import { AchievementFilterSection } from '@/components/achievement-filter-section';
 import { PLAY_STATUSES } from '@/lib/play-status';
 import { errorText } from '@/api/error-text';
+import {
+  ENGAGEMENT_STATUSES,
+  COMPLETION_TYPES,
+  COMPLETION_STATUSES,
+  MASTERY_LEVELS,
+} from '@/types';
 import type { FilterCard, PoolFilter } from '@/types';
 
 interface PoolFilterEditorProps {
@@ -59,6 +65,24 @@ function PoolFilterBody({ poolId, initialFilter, onOpenChange }: PoolFilterBodyP
   const { playStatusLabel } = useStatusLabels();
 
   const playStatusOpts = PLAY_STATUSES.map((s) => ({ value: s, label: playStatusLabel(s) }));
+  const engagementOpts = ENGAGEMENT_STATUSES.filter((status) => status !== 'retired').map(
+    (status) => ({
+      value: status,
+      label: t(`engagement.status.${status}`, { ns: 'games' }),
+    }),
+  );
+  const completionTypeOpts = COMPLETION_TYPES.map((type) => ({
+    value: type,
+    label: t(`engagement.types.${type}`, { ns: 'games' }),
+  }));
+  const completionStatusOpts = COMPLETION_STATUSES.map((status) => ({
+    value: status,
+    label: t(`engagement.outcome.${status}`, { ns: 'games' }),
+  }));
+  const masteryOpts = MASTERY_LEVELS.map((level) => ({
+    value: level,
+    label: t(`engagement.levels.${level}`, { ns: 'games' }),
+  }));
 
   const [cards, setCards] = useState<FilterCard[]>(
     initialFilter?.filters.length ? initialFilter.filters : [emptyCard()],
@@ -180,11 +204,37 @@ function PoolFilterBody({ poolId, initialFilter, onOpenChange }: PoolFilterBodyP
                 onChange={(v) => updateCard(idx, { tag: v })}
               />
               <MultiSelectFilter
-                label={t('poolFilter.facet.playStatus')}
-                options={playStatusOpts}
-                selected={card.play_status ?? []}
-                onChange={(v) => updateCard(idx, { play_status: v })}
+                label={t('engagement.engagement', { ns: 'games' })}
+                options={engagementOpts}
+                selected={card.engagement ?? []}
+                onChange={(v) => updateCard(idx, { engagement: v })}
               />
+              <MultiSelectFilter
+                label={t('engagement.completionType', { ns: 'games' })}
+                options={completionTypeOpts}
+                selected={card.completion_type ?? []}
+                onChange={(v) => updateCard(idx, { completion_type: v })}
+              />
+              <MultiSelectFilter
+                label={t('engagement.completionStatus', { ns: 'games' })}
+                options={completionStatusOpts}
+                selected={card.completion_status ?? []}
+                onChange={(v) => updateCard(idx, { completion_status: v })}
+              />
+              <MultiSelectFilter
+                label={t('engagement.mastery', { ns: 'games' })}
+                options={masteryOpts}
+                selected={card.mastery ?? []}
+                onChange={(v) => updateCard(idx, { mastery: v })}
+              />
+              {!!card.play_status?.length && (
+                <MultiSelectFilter
+                  label={t('poolFilter.facet.playStatus')}
+                  options={playStatusOpts}
+                  selected={card.play_status}
+                  onChange={(v) => updateCard(idx, { play_status: v })}
+                />
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-2">

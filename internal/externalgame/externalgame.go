@@ -149,6 +149,8 @@ func WriteToLibrary(ctx context.Context, db bun.IDB, userID, externalGameID stri
 		plats = append(plats, usergame.PlatformInput{
 			Platform: &egp.Platform, Storefront: &storefrontSlug,
 			HoursPlayed: &egp.HoursPlayed, OwnershipStatus: &ownership,
+			PlaytimeKnown: egp.PlaytimeKnown, LastPlayedAt: egp.LastPlayedAt,
+			ActivityAfter: egp.ActivityAfter, ActivityBefore: egp.ActivityBefore,
 			IsAvailable: &available, ExternalGameID: &eg.ID,
 			SyncFromSource:       true,
 			AchievementsUnlocked: egp.AchievementsUnlocked,

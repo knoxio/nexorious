@@ -12,13 +12,14 @@ import {
   StatusBreakdown,
 } from '@/components/dashboard';
 import { dashboardSections } from '@/lib/dashboard-sections';
+import { DiscoverySection } from '@/components/dashboard/discovery-section';
 import type { DashboardSectionId } from '@/types/settings';
 import { Gamepad2 } from 'lucide-react';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { PageHeader } from '@/components/layout/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
-import { PlayStatus } from '@/types';
+import { PlayStatus, type CompletionStatus } from '@/types';
 import { parseChangelogSearch } from '@/components/navigation/whats-new-link';
 
 export const Route = createFileRoute('/_authenticated/dashboard')({
@@ -124,13 +125,15 @@ function PersonalStats({
     totalGames: number;
     totalHoursPlayed: number;
     completionStats: Record<PlayStatus, number>;
+    completionOutcomeStats?: Partial<Record<CompletionStatus, number>>;
   };
 }) {
   const { t } = useTranslation('games');
-  const completedGames =
-    (stats.completionStats[PlayStatus.COMPLETED] || 0) +
-    (stats.completionStats[PlayStatus.MASTERED] || 0) +
-    (stats.completionStats[PlayStatus.DOMINATED] || 0);
+  const completedGames = stats.completionOutcomeStats
+    ? (stats.completionOutcomeStats.completed ?? 0)
+    : (stats.completionStats[PlayStatus.COMPLETED] || 0) +
+      (stats.completionStats[PlayStatus.MASTERED] || 0) +
+      (stats.completionStats[PlayStatus.DOMINATED] || 0);
 
   // Rough estimate: all hours played spread over the finished games
   const averageCompletionTime =
@@ -150,10 +153,14 @@ function PersonalStats({
         hours: stats.totalGames > 0 ? (stats.totalHoursPlayed / stats.totalGames).toFixed(1) : 0,
       }),
     },
-    {
-      label: t('dashboard.averageCompletionTime'),
-      value: t('dashboard.averageHoursValue', { hours: averageCompletionTime.toFixed(1) }),
-    },
+    ...(!stats.completionOutcomeStats
+      ? [
+          {
+            label: t('dashboard.averageCompletionTime'),
+            value: t('dashboard.averageHoursValue', { hours: averageCompletionTime.toFixed(1) }),
+          },
+        ]
+      : []),
     { label: t('dashboard.gamesFinished'), value: completedGames },
   ];
 
@@ -185,6 +192,7 @@ const SECTIONS: Record<DashboardSectionId, (stats: Stats) => ReactNode> = {
   almost_there: () => <DashboardShelf shelf="almost_there" />,
   achievements_complete: () => <DashboardShelf shelf="achievements_complete" />,
   loved: () => <DashboardShelf shelf="loved" />,
+  discovery: () => <DiscoverySection />,
   top_genres: (stats) => <TopGenres genreStats={stats.genreStats} />,
   personal_stats: (stats) => <PersonalStats stats={stats} />,
 };

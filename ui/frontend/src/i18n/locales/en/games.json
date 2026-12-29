@@ -1,4 +1,24 @@
 {
+  "discovery": {
+    "title": "Discover games",
+    "intent": {
+      "resume": "Resume playing",
+      "rediscover": "Rediscover games",
+      "unplayed": "Try an unplayed game"
+    },
+    "reason": {
+      "recent_activity": "Played in the last 30 days",
+      "parked": "Last played at least 180 days ago",
+      "unplayed": "Recorded playtime is zero",
+      "loved": "You love this game",
+      "rated_highly": "You rated this game highly",
+      "preferred_genre": "Related to a {{genre}} game you like",
+      "related_expertise": "You have expertise in another {{genre}} game",
+      "completed_goal": "Previously completed a goal",
+      "unfinished_goal": "You marked its goal incomplete",
+      "open_ended": "Open-ended play"
+    }
+  },
   "unknownGame": "Unknown Game",
   "library": {
     "pageTitle": "Library | Nexorious",
@@ -383,5 +403,64 @@
     "addName": "Add {{title}}",
     "dlcOf": "DLC of",
     "baseGame": "its base game"
+  },
+  "engagement": {
+    "heading": "Engagement & completion",
+    "engagement": "Engagement",
+    "completionType": "Completion type",
+    "completionStatus": "Completion",
+    "mastery": "Mastery",
+    "completedAt": "Completion date",
+    "lastPlayed": "Last played",
+    "retired": "Retired",
+    "restore": "Restore",
+    "retire": "Retire",
+    "retiredHint": "Retirement excludes the game from recommendations until you restore it.",
+    "automatic": "Updates automatically from recorded play history.",
+    "noDate": "Date unknown",
+    "unset": "Not rated",
+    "changeFailed": "Failed to update game status",
+    "bulkChange": "Change status",
+    "bulkTitle": "Update {{count}} selected games",
+    "bulkHint": "Only the fields you select will change.",
+    "review": "Review completion types",
+    "status": {
+      "playing": "Playing",
+      "active": "Active",
+      "recently_played": "Recently played",
+      "parked": "Parked",
+      "played_previously": "Played previously",
+      "unplayed": "Unplayed",
+      "unknown": "Unknown",
+      "retired": "Retired"
+    },
+    "types": {
+      "unclassified": "Unclassified",
+      "completable": "Completable",
+      "open_ended": "Open-ended"
+    },
+    "outcome": {
+      "unknown": "Unknown",
+      "incomplete": "Incomplete",
+      "completed": "Completed"
+    },
+    "levels": {
+      "unfamiliar": "Unfamiliar",
+      "familiar": "Familiar",
+      "proficient": "Proficient",
+      "expert": "Expert"
+    },
+    "legacyStatus": "Legacy status",
+    "legacyHint": "Previous game status, retained for reference.",
+    "current": "Currently playing",
+    "activeLibrary": "Active library",
+    "recent": "Recently played",
+    "rediscover": "Rediscover",
+    "breakdown": "Engagement breakdown",
+    "playedCount": "Unplayed games",
+    "completionBreakdown": "Completion breakdown",
+    "completionTypeBreakdown": "Completion types",
+    "masterySummary": "Mastery: {{level}}",
+    "lastPlayedOn": "Last played {{date}}"
   }
 }

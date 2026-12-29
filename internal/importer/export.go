@@ -18,16 +18,16 @@ import (
 const ExportFormat = "nexorious-library"
 
 // ExportVersion is the version an export is written in.
-const ExportVersion = "2.1"
+const ExportVersion = "2.2"
 
 // importableVersions are the versions an upload is accepted in: the current
-// one and 2.0, which lacks the fields 2.1 added (is_wishlisted, is_available,
-// pools).
-var importableVersions = map[string]bool{"2.0": true, ExportVersion: true}
+// one, 2.1 (without independent game status), and 2.0 (without pools,
+// is_wishlisted or is_available).
+var importableVersions = map[string]bool{"2.0": true, "2.1": true, ExportVersion: true}
 
 // ExportFile is a Nexorious export file, what an Export writes. Its fields, and their order, are the
-// file's shape: an export written now must still import into an older
-// release, so they change only with a new ExportVersion.
+// file's shape: readers support older files, and the schema changes only with
+// a new ExportVersion.
 type ExportFile struct {
 	Format     string       `json:"format"`
 	Version    string       `json:"version"`
@@ -38,27 +38,40 @@ type ExportFile struct {
 
 // ExportGame is one game in an export.
 type ExportGame struct {
-	IGDBID         int32            `json:"igdb_id"`
-	Title          string           `json:"title"`
-	PlayStatus     *enum.PlayStatus `json:"play_status"`
-	PersonalRating *int32           `json:"personal_rating"`
-	IsLoved        bool             `json:"is_loved"`
-	IsWishlisted   bool             `json:"is_wishlisted"`
-	PersonalNotes  *string          `json:"personal_notes"`
-	CreatedAt      string           `json:"created_at"`
-	UpdatedAt      string           `json:"updated_at"`
-	Platforms      []ExportPlatform `json:"platforms"`
-	Tags           []ExportTag      `json:"tags"`
+	IGDBID           int32                  `json:"igdb_id"`
+	Title            string                 `json:"title"`
+	PlayStatus       *enum.PlayStatus       `json:"play_status"`
+	CompletionType   *enum.CompletionType   `json:"completion_type"`
+	CompletionStatus *enum.CompletionStatus `json:"completion_status"`
+	CompletedAt      *time.Time             `json:"completed_at"`
+	Mastery          *enum.Mastery          `json:"mastery"`
+	Retired          *bool                  `json:"retired"`
+	RetiredAt        *time.Time             `json:"retired_at"`
+	LegacyPlayStatus *enum.PlayStatus       `json:"legacy_play_status"`
+	PersonalRating   *int32                 `json:"personal_rating"`
+	IsLoved          bool                   `json:"is_loved"`
+	IsWishlisted     bool                   `json:"is_wishlisted"`
+	PersonalNotes    *string                `json:"personal_notes"`
+	CreatedAt        string                 `json:"created_at"`
+	UpdatedAt        string                 `json:"updated_at"`
+	Platforms        []ExportPlatform       `json:"platforms"`
+	Tags             []ExportTag            `json:"tags"`
 }
 
 // ExportPlatform is one Copy of an exported game.
 type ExportPlatform struct {
-	Platform        *string               `json:"platform"`
-	Storefront      *string               `json:"storefront"`
-	OwnershipStatus *enum.OwnershipStatus `json:"ownership_status"`
-	AcquiredDate    *string               `json:"acquired_date"`
-	HoursPlayed     *float64              `json:"hours_played"`
-	IsAvailable     bool                  `json:"is_available"`
+	Platform             *string               `json:"platform"`
+	Storefront           *string               `json:"storefront"`
+	OwnershipStatus      *enum.OwnershipStatus `json:"ownership_status"`
+	AcquiredDate         *string               `json:"acquired_date"`
+	HoursPlayed          *float64              `json:"hours_played"`
+	PlaytimeKnown        bool                  `json:"playtime_known"`
+	LastPlayedAt         *time.Time            `json:"last_played_at"`
+	ActivityAfter        *time.Time            `json:"activity_after"`
+	ActivityBefore       *time.Time            `json:"activity_before"`
+	AchievementsUnlocked *int                  `json:"achievements_unlocked"`
+	AchievementsTotal    *int                  `json:"achievements_total"`
+	IsAvailable          bool                  `json:"is_available"`
 }
 
 // ExportTag is one tag on an exported game.
@@ -142,22 +155,35 @@ func ReadExport(body []byte) (ExportUpload, error) {
 // exportRecord is how an import reads an export's game record: every field
 // may be missing, and a missing is_available means available.
 type exportRecord struct {
-	IGDBID         *int32           `json:"igdb_id"`
-	Title          string           `json:"title"`
-	PlayStatus     *enum.PlayStatus `json:"play_status"`
-	PersonalRating *int32           `json:"personal_rating"`
-	IsLoved        bool             `json:"is_loved"`
-	IsWishlisted   bool             `json:"is_wishlisted"`
-	PersonalNotes  *string          `json:"personal_notes"`
-	CreatedAt      string           `json:"created_at"`
-	UpdatedAt      string           `json:"updated_at"`
-	Platforms      []struct {
-		Platform        *string               `json:"platform"`
-		Storefront      *string               `json:"storefront"`
-		OwnershipStatus *enum.OwnershipStatus `json:"ownership_status"`
-		AcquiredDate    *string               `json:"acquired_date"`
-		HoursPlayed     *float64              `json:"hours_played"`
-		IsAvailable     *bool                 `json:"is_available"`
+	IGDBID           *int32                 `json:"igdb_id"`
+	Title            string                 `json:"title"`
+	PlayStatus       *enum.PlayStatus       `json:"play_status"`
+	CompletionType   *enum.CompletionType   `json:"completion_type"`
+	CompletionStatus *enum.CompletionStatus `json:"completion_status"`
+	CompletedAt      *time.Time             `json:"completed_at"`
+	Mastery          *enum.Mastery          `json:"mastery"`
+	Retired          *bool                  `json:"retired"`
+	RetiredAt        *time.Time             `json:"retired_at"`
+	LegacyPlayStatus *enum.PlayStatus       `json:"legacy_play_status"`
+	PersonalRating   *int32                 `json:"personal_rating"`
+	IsLoved          bool                   `json:"is_loved"`
+	IsWishlisted     bool                   `json:"is_wishlisted"`
+	PersonalNotes    *string                `json:"personal_notes"`
+	CreatedAt        string                 `json:"created_at"`
+	UpdatedAt        string                 `json:"updated_at"`
+	Platforms        []struct {
+		Platform             *string               `json:"platform"`
+		Storefront           *string               `json:"storefront"`
+		OwnershipStatus      *enum.OwnershipStatus `json:"ownership_status"`
+		AcquiredDate         *string               `json:"acquired_date"`
+		HoursPlayed          *float64              `json:"hours_played"`
+		PlaytimeKnown        bool                  `json:"playtime_known"`
+		LastPlayedAt         *time.Time            `json:"last_played_at"`
+		ActivityAfter        *time.Time            `json:"activity_after"`
+		ActivityBefore       *time.Time            `json:"activity_before"`
+		AchievementsUnlocked *int                  `json:"achievements_unlocked"`
+		AchievementsTotal    *int                  `json:"achievements_total"`
+		IsAvailable          *bool                 `json:"is_available"`
 	} `json:"platforms"`
 	Tags []ExportTag `json:"tags"`
 }
@@ -169,6 +195,9 @@ func (r exportRecord) game() importmodel.Game {
 		Title: r.Title, IsLoved: r.IsLoved, IsWishlisted: r.IsWishlisted,
 		PersonalRating: r.PersonalRating, PersonalNotes: r.PersonalNotes,
 		CreatedAt: parseDate(r.CreatedAt), UpdatedAt: parseDate(r.UpdatedAt),
+		CompletionType: r.CompletionType, CompletionStatus: r.CompletionStatus,
+		CompletedAt: r.CompletedAt, Mastery: r.Mastery, Retired: r.Retired,
+		RetiredAt: r.RetiredAt, LegacyPlayStatus: r.LegacyPlayStatus,
 	}
 	if r.IGDBID != nil && *r.IGDBID > 0 {
 		id := *r.IGDBID
@@ -180,6 +209,9 @@ func (r exportRecord) game() importmodel.Game {
 	for _, p := range r.Platforms {
 		c := importmodel.Platform{
 			Storefront: p.Storefront, HoursPlayed: p.HoursPlayed, IsAvailable: p.IsAvailable,
+			PlaytimeKnown: p.PlaytimeKnown, LastPlayedAt: p.LastPlayedAt,
+			ActivityAfter: p.ActivityAfter, ActivityBefore: p.ActivityBefore,
+			AchievementsUnlocked: p.AchievementsUnlocked, AchievementsTotal: p.AchievementsTotal,
 		}
 		if p.Platform != nil {
 			c.Platform = *p.Platform

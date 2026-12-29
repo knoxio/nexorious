@@ -58,31 +58,6 @@ func AllPlayStatuses() []string {
 	return playStatusStrings(allPlayStatuses)
 }
 
-// FinishedPlayStatuses are the Finished play statuses: a game that changes to
-// one from another status leaves every pool, and a game with one is excluded
-// from pool suggestions (#955). dropped is included deliberately:
-// it is the strongest "not next" signal, so it leaves the plan like a completion.
-// not_interested is included for the same reason: the user never means to
-// play the game (#2020).
-var FinishedPlayStatuses = []PlayStatus{
-	PlayStatusCompleted,
-	PlayStatusMastered,
-	PlayStatusDominated,
-	PlayStatusDropped,
-	PlayStatusNotInterested,
-}
-
-// Finished reports whether s is in FinishedPlayStatuses.
-func (s PlayStatus) Finished() bool {
-	return slices.Contains(FinishedPlayStatuses, s)
-}
-
-// FinishedPlayStatusStrings returns the finished set as plain strings, for use
-// in SQL `IN (?)` clauses via bun.List.
-func FinishedPlayStatusStrings() []string {
-	return playStatusStrings(FinishedPlayStatuses)
-}
-
 // playStatusStrings converts play statuses to plain strings, keeping their order.
 func playStatusStrings(statuses []PlayStatus) []string {
 	out := make([]string, len(statuses))
@@ -92,19 +67,11 @@ func playStatusStrings(statuses []PlayStatus) []string {
 	return out
 }
 
-// BeatenPlayStatuses are the Finished play statuses the user played through:
-// every Finished status except dropped and not_interested (see GLOSSARY
-// "Beaten").
+// BeatenPlayStatuses preserves the original status groups for legacy clients.
 var BeatenPlayStatuses = []PlayStatus{
 	PlayStatusCompleted,
 	PlayStatusMastered,
 	PlayStatusDominated,
-}
-
-// BeatenPlayStatusStrings returns the beaten set as plain strings, for use in
-// SQL `IN (?)` clauses via bun.List.
-func BeatenPlayStatusStrings() []string {
-	return playStatusStrings(BeatenPlayStatuses)
 }
 
 // OwnershipStatus represents valid ownership_status values for

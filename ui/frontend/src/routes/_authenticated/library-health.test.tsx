@@ -26,11 +26,11 @@ const checks: SmellSummaryItem[] = [
     count: 1,
   },
   {
-    id: 'played-but-not-started',
-    title: 'Played but "not started"',
+    id: 'unrated-after-finishing',
+    title: 'Unrated after beating',
     description: 'desc-b',
     tier: 'nudge',
-    auto_fixable: true,
+    auto_fixable: false,
     count: 1,
   },
 ];
@@ -79,18 +79,18 @@ describe('LibraryHealthPage expansion persistence', () => {
     // The seeded check's flagged item is fetched and rendered immediately.
     expect(await screen.findByText('Game wishlisted-yet-owned')).toBeInTheDocument();
     // The non-seeded check's item is not.
-    expect(screen.queryByText('Game played-but-not-started')).not.toBeInTheDocument();
+    expect(screen.queryByText('Game unrated-after-finishing')).not.toBeInTheDocument();
   });
 
   it('persists a newly expanded check to sessionStorage', async () => {
     sessionStorageMock.getItem.mockReturnValue(null);
     const user = userEvent.setup();
     render(<LibraryHealthPage />);
-    await user.click(screen.getByRole('button', { name: /played but "not started"/i }));
+    await user.click(screen.getByRole('button', { name: /unrated after beating/i }));
     await waitFor(() =>
       expect(sessionStorageMock.setItem).toHaveBeenCalledWith(
         'nexorious:library-health-expanded:v1',
-        JSON.stringify(['played-but-not-started']),
+        JSON.stringify(['unrated-after-finishing']),
       ),
     );
   });

@@ -15,15 +15,16 @@ import (
 
 func newGameListCmd() *cobra.Command {
 	var (
-		status, ownership, tag, platform, storefront, genre string
-		pool, sortBy, order                                 string
-		inPools                                             []string
-		wishlist, loved, hasNotes, noPool                   bool
-		ratingMin, ratingMax, hoursMin, hoursMax            float64
-		limit, page                                         int
-		hasAchievements                                     bool
-		missingMin, missingMax                              int
-		pctMin, pctMax                                      float64
+		status, ownership, tag, platform, storefront, genre       string
+		pool, sortBy, order                                       string
+		inPools                                                   []string
+		engagements, completionTypes, completionStatuses, mastery []string
+		wishlist, loved, hasNotes, noPool                         bool
+		ratingMin, ratingMax, hoursMin, hoursMax                  float64
+		limit, page                                               int
+		hasAchievements                                           bool
+		missingMin, missingMax                                    int
+		pctMin, pctMax                                            float64
 	)
 	cmd := &cobra.Command{
 		Use:   "list",
@@ -37,6 +38,7 @@ func newGameListCmd() *cobra.Command {
 
 			params := url.Values{}
 			clientops.SetIf(params, "play_status", status)
+			clientops.SetStatusFacets(params, clientops.StatusFacets{Engagement: engagements, CompletionType: completionTypes, CompletionStatus: completionStatuses, Mastery: mastery})
 			clientops.SetIf(params, "ownership_status", ownership)
 			clientops.SetIf(params, "platform", platform)
 			clientops.SetIf(params, "storefront", storefront)
@@ -136,7 +138,11 @@ func newGameListCmd() *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.StringVar(&status, "status", "", "Filter by play status")
+	f.StringVar(&status, "status", "", "Filter by legacy play status")
+	f.StringArrayVar(&engagements, "engagement", nil, "Filter by engagement (repeatable)")
+	f.StringArrayVar(&completionTypes, "completion-type", nil, "Filter by completion type (repeatable)")
+	f.StringArrayVar(&completionStatuses, "completion-status", nil, "Filter by completion status (repeatable)")
+	f.StringArrayVar(&mastery, "mastery", nil, "Filter by mastery (repeatable)")
 	f.StringVar(&ownership, "ownership", "", "Filter by ownership status")
 	f.StringVar(&tag, "tag", "", "Filter by tag id or name")
 	f.StringVar(&platform, "platform", "", "Filter by platform slug")
@@ -145,7 +151,7 @@ func newGameListCmd() *cobra.Command {
 	f.StringVar(&pool, "pool", "", "List the Suggestions of a pool (name or id): the games matching its filter")
 	f.StringArrayVar(&inPools, "in-pool", nil, "Filter by pool membership: a pool name or id (repeatable; matches any)")
 	f.BoolVar(&noPool, "no-pool", false, "Filter: games in none of your pools (combines with --in-pool as either)")
-	f.StringVar(&sortBy, "sort", "", "Sort field (title, created_at, personal_rating, hours_played, achievement_pct, achievements_missing, …)")
+	f.StringVar(&sortBy, "sort", "", "Sort field (title, created_at, personal_rating, hours_played, last_played, achievement_pct, achievements_missing, …)")
 	f.StringVar(&order, "order", "", "Sort order (asc|desc)")
 	f.BoolVar(&wishlist, "wishlist", false, "Show only wishlisted games")
 	f.BoolVar(&loved, "loved", false, "Filter by loved")

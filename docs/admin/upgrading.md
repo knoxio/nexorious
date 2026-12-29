@@ -63,6 +63,16 @@ So go back by hand, with the previous release:
 
 The previous release does not know the pre-migration type: its backups list shows these backups with the raw type `pre_migration`, and its own retention counts them like your own backups.
 
+## Checking the game status migration
+
+The source repository contains a read-only audit at `scripts/game-status-migration-audit.sql`. Run it with the PostgreSQL client against a restored pre-migration backup, then migrate that copy and run the same query again. Use your configured PostgreSQL connection settings.
+
+```sh
+psql --set ON_ERROR_STOP=1 --file scripts/game-status-migration-audit.sql
+```
+
+The first run reports expected counts per legacy status. The second reports observed counts with the original status retained. Compare the game, completed, expert, retired and unclassified totals, and the counts of completed or retired games without a date. The review count identifies legacy In Progress, Replay and Shelved values for which the old label alone does not establish recent activity or completion. The query returns aggregate counts and does not include usernames, game titles or identifiers.
+
 ## When a migration fails
 
 A migration that fails leaves nothing behind: its changes and its entry in the `bun_migrations` table are committed together or not at all. Fix the cause the error names, then run the migrations again (**Retry** on the `/migrate` page, `nexorious migrate`, or a restart with `serve --migrate`); the run starts again at the migration that failed. The same goes for a run that was stopped: `nexorious migrate` and `serve --migrate` stop the migration in flight on Ctrl-C or SIGTERM, report that the run was interrupted, and exit with an error. If the database does not answer within 5 seconds, they exit anyway. A migration may take longer than ordinary queries are allowed to, so a slow one is not cut off.

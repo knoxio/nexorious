@@ -19,18 +19,19 @@ const (
 // Config declaratively describes how to turn one source's CSV into canonical
 // importmodel.Game values.
 type Config struct {
-	Signature    []string        // headers that must all be present; nil = accept any non-empty CSV
-	Columns      ColumnMap       // plain scalar field -> source header
-	Status       StatusConfig    //
-	Platform     PlatformConfig  //
-	Notes        NotesConfig     //
-	Grouping     GroupingConfig  //
-	Rating       *RatingConfig   // nil = ignore ratings
-	Duration     *DurationConfig // nil = ignore hours_played
-	PlayLog      *PlayLogConfig  // nil = ignore; JSON-array play-log (seconds + completion tier)
-	TruthyValues []string        // Loved truthy set (matched normalized); nil = {"1","true","yes"}
-	TagSeparator string          // tag list separator; "" = ","
-	DateLayout   string          // Go time layout for date columns; "" = "2006-01-02"
+	Signature         []string     // headers that must all be present; nil = accept any non-empty CSV
+	Columns           ColumnMap    // plain scalar field -> source header
+	Status            StatusConfig //
+	IndependentStatus *IndependentStatusColumns
+	Platform          PlatformConfig  //
+	Notes             NotesConfig     //
+	Grouping          GroupingConfig  //
+	Rating            *RatingConfig   // nil = ignore ratings
+	Duration          *DurationConfig // nil = ignore hours_played
+	PlayLog           *PlayLogConfig  // nil = ignore; JSON-array play-log (seconds + completion tier)
+	TruthyValues      []string        // Loved truthy set (matched normalized); nil = {"1","true","yes"}
+	TagSeparator      string          // tag list separator; "" = ","
+	DateLayout        string          // Go time layout for date columns; "" = "2006-01-02"
 }
 
 // ColumnMap maps each plain scalar canonical field to its source header name.
@@ -42,6 +43,17 @@ type ColumnMap struct {
 	HoursPlayed string
 	Tags        string
 	Loved       string
+}
+
+// IndependentStatusColumns maps native status fields separately from the legacy status column.
+type IndependentStatusColumns struct {
+	CompletionType   string
+	CompletionStatus string
+	CompletedAt      string
+	Mastery          string
+	Retired          string
+	RetiredAt        string
+	LegacyPlayStatus string
 }
 
 // StatusConfig selects how play_status is derived. At most one of Column / Flags.

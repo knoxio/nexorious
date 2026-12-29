@@ -38,9 +38,16 @@ func AcquireParams(ctx context.Context, idb bun.IDB, userID string, gameID int32
 	return usergame.AcquireParams{
 		UserID: userID, GameID: gameID, Mode: usergame.ModeImport,
 		Platforms: copies, Tags: tags,
-		PlayStatus:     playStatus(ctx, g.PlayStatus),
-		PersonalRating: rating(ctx, g.PersonalRating),
-		IsLoved:        g.IsLoved, IsWishlisted: g.IsWishlisted, PersonalNotes: g.PersonalNotes,
+		PlayStatus: playStatus(ctx, g.PlayStatus),
+		Status: usergame.StatusFields{
+			CompletionType: g.CompletionType, CompletionStatus: g.CompletionStatus,
+			CompletedAt: g.CompletedAt, Mastery: g.Mastery,
+			ClearMastery: g.CompletionStatus != nil && g.Mastery == nil,
+			Retired:      g.Retired, RetiredAt: g.RetiredAt,
+		},
+		LegacyPlayStatus: g.LegacyPlayStatus,
+		PersonalRating:   rating(ctx, g.PersonalRating),
+		IsLoved:          g.IsLoved, IsWishlisted: g.IsWishlisted, PersonalNotes: g.PersonalNotes,
 		CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt,
 	}, nil
 }
@@ -113,12 +120,18 @@ func copyInputs(ctx context.Context, idb bun.IDB, ps []importmodel.Platform) ([]
 			}
 		}
 		out = append(out, usergame.PlatformInput{
-			Platform:        &platform,
-			Storefront:      storefront,
-			HoursPlayed:     p.HoursPlayed,
-			OwnershipStatus: ownership(ctx, p.OwnershipStatus),
-			IsAvailable:     p.IsAvailable, // nil ⇒ Acquire defaults to true
-			AcquiredDate:    p.AcquiredDate,
+			Platform:             &platform,
+			Storefront:           storefront,
+			HoursPlayed:          p.HoursPlayed,
+			PlaytimeKnown:        p.PlaytimeKnown,
+			LastPlayedAt:         p.LastPlayedAt,
+			ActivityAfter:        p.ActivityAfter,
+			ActivityBefore:       p.ActivityBefore,
+			AchievementsUnlocked: p.AchievementsUnlocked,
+			AchievementsTotal:    p.AchievementsTotal,
+			OwnershipStatus:      ownership(ctx, p.OwnershipStatus),
+			IsAvailable:          p.IsAvailable, // nil ⇒ Acquire defaults to true
+			AcquiredDate:         p.AcquiredDate,
 			// SyncFromSource stays false: an Import is not a storefront sync.
 		})
 	}

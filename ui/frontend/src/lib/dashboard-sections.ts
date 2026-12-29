@@ -11,6 +11,7 @@ export const DASHBOARD_SECTION_TITLES = {
   almost_there: 'dashboard.shelf.almost_there',
   achievements_complete: 'dashboard.shelf.achievements_complete',
   loved: 'dashboard.shelf.loved',
+  discovery: 'discovery.title',
   top_genres: 'dashboard.topGenres',
   personal_stats: 'dashboard.personalStats',
 } as const satisfies Record<DashboardSectionId, string>;

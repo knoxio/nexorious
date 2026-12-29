@@ -1,4 +1,4 @@
-"""Refresh Nexorious pools and completed games in a closed native Steam client."""
+"""Refresh Nexorious pools and status collections in a closed native Steam client."""
 
 import argparse
 import copy
@@ -31,6 +31,19 @@ _COLLECTION_KEY = "user-collections." + _PREFIX
 _REFRESH_SECONDS = 15 * 60
 _BACKUP_LIMIT = 10
 _PAGE_SIZE = 500
+_STATUS_NAMES = {
+    "completed": "Completed",
+    "playing": "Playing",
+    "active": "Active",
+    "recently-played": "Recently Played",
+    "parked": "Parked",
+    "unplayed": "Unplayed",
+    "open-ended": "Open-ended",
+    "expert": "Expert",
+    "retired": "Retired",
+}
+_DEFAULT_STATUS_COLLECTIONS = ("completed", "playing", "active")
+_ENGAGEMENTS = {"playing", "active", "recently_played", "parked", "played_previously", "unplayed", "unknown", "retired"}
 
 
 class _SyncError(Exception):
@@ -145,14 +158,12 @@ def _array(value, code):
     return value
 
 
-def _game_ids(games, mapped, links, completed=False, owned_steam=False):
+def _game_ids(games, mapped, links, owned_steam=False):
     ids = set()
     for game in _array(games, "api_response"):
         game = _object(game, "api_response")
         gid = game.get("id")
         _require(_is_uuid(gid), "api_response")
-        if completed:
-            _require(game.get("play_status") == "completed", "completion_filter")
         _require(gid not in ids, "api_response")
         steam_owned = False
         for platform in _array(game.get("platforms"), "api_response"):
@@ -175,7 +186,7 @@ def _game_ids(games, mapped, links, completed=False, owned_steam=False):
     return ids
 
 
-def _listed_games(api, mapped, links, **filters):
+def _listed_games(api, mapped, links, visit=None, **filters):
     found = set()
     page, expected_total = 1, None
     while True:
@@ -192,11 +203,13 @@ def _listed_games(api, mapped, links, **filters):
         expected_total = total
         ids = _game_ids(
             response.get("user_games"), mapped, links,
-            completed=filters.get("play_status") == "completed",
             owned_steam=filters.get("storefront") == "steam",
         )
         _require(not found.intersection(ids) and len(ids) == min(_PAGE_SIZE, max(0, total - (page - 1) * _PAGE_SIZE)), "api_response")
         found.update(ids)
+        if visit is not None:
+            for game in response["user_games"]:
+                visit(game)
         if page == pages:
             return found
         page += 1
@@ -240,7 +253,38 @@ def _sync_status(api):
     return status["last_synced_at"]
 
 
-def _fetch_plan(api, fallback, extras):
+def _status_memberships(game):
+    engagement, completed = game.get("engagement"), game.get("completion_status")
+    completion_type, mastery = game.get("completion_type"), game.get("mastery")
+    retired, wishlisted = game.get("retired"), game.get("is_wishlisted")
+    _require(
+        isinstance(engagement, str) and engagement in _ENGAGEMENTS
+        and completed in ("unknown", "incomplete", "completed")
+        and completion_type in ("unclassified", "completable", "open_ended")
+        and "mastery" in game and mastery in (None, "unfamiliar", "familiar", "proficient", "expert")
+        and type(retired) is bool and retired == (engagement == "retired")
+        and type(wishlisted) is bool,
+        "status_response",
+    )
+    if wishlisted:
+        return set()
+    memberships = set()
+    if completed == "completed":
+        memberships.add("completed")
+    if completion_type == "open_ended":
+        memberships.add("open-ended")
+    if mastery == "expert":
+        memberships.add("expert")
+    if engagement in {"playing", "active"}:
+        memberships.add("active")
+    if engagement in {"playing", "parked", "unplayed", "retired"}:
+        memberships.add(engagement)
+    if engagement == "recently_played":
+        memberships.add("recently-played")
+    return memberships
+
+
+def _fetch_plan(api, fallback, extras, status_collections=_DEFAULT_STATUS_COLLECTIONS):
     last_synced = _sync_status(api)
     mapped, links = _mapped_games(api, fallback)
     _listed_games(api, mapped, links, storefront="steam", ownership_status="owned")
@@ -264,8 +308,15 @@ def _fetch_plan(api, fallback, extras):
         if dynamic:
             games.update(_listed_games(api, mapped, links, pool=pid))
         collection(pid, name, games, extras.get(name, ()))
-    completed = _listed_games(api, mapped, links, play_status="completed")
-    collection("completed", "Completed", completed, ())
+    groups = {cid: set() for cid in status_collections}
+
+    def classify(game):
+        for cid in _status_memberships(game).intersection(groups):
+            groups[cid].add(game["id"])
+
+    _listed_games(api, mapped, links, visit=classify)
+    for cid, games in groups.items():
+        collection(cid, _STATUS_NAMES[cid], games, ())
     _require(_sync_status(api) == last_synced, "waiting_for_storefront_sync")
     return collections
 
@@ -277,12 +328,12 @@ def _validate_plan(plan):
         cid, name = collection.get("id"), collection.get("name")
         _require(
             isinstance(cid, str) and cid.startswith(_PREFIX) and cid not in desired
-            and (cid == _PREFIX + "completed" or _is_uuid(cid[len(_PREFIX):]))
+            and (cid[len(_PREFIX):] in _STATUS_NAMES or _is_uuid(cid[len(_PREFIX):]))
             and isinstance(name, str) and name.strip()
             and collection.get("removed") == [],
             "plan",
         )
-        _require(cid != _PREFIX + "completed" or name == "Completed", "plan")
+        _require(name == _STATUS_NAMES.get(cid[len(_PREFIX):], name), "plan")
         ids = _app_ids(collection.get("added"), "plan")
         desired[cid] = {"id": cid, "name": name, "added": sorted(ids), "removed": []}
     _require(_PREFIX + "completed" in desired, "plan")
@@ -339,16 +390,18 @@ def _transform(rows, namespaces, pending, plan, timestamp):
         if cid in desired:
             value = desired.pop(cid)
             if record.get("is_deleted"):
-                rows[index] = entry(key, value)
+                if cid[len(_PREFIX):] not in _STATUS_NAMES or value["added"]:
+                    rows[index] = entry(key, value)
                 continue
             existing = _object(json.loads(record["value"]), "steam_cache")
             existing["added"] = sorted(_app_ids(existing.get("added"), "steam_cache"))
             if existing != value:
                 rows[index] = entry(key, value)
-        elif not record.get("is_deleted"):
+        elif not record.get("is_deleted") and cid[len(_PREFIX):] not in _STATUS_NAMES:
             rows[index] = entry(key)
     for cid, value in desired.items():
-        rows.append(entry("user-collections." + cid, value))
+        if cid[len(_PREFIX):] not in _STATUS_NAMES or value["added"]:
+            rows.append(entry("user-collections." + cid, value))
     if changed:
         for row in namespaces:
             if row[0] == 1:
@@ -487,7 +540,28 @@ def _prune_backups(state):
             shutil.rmtree(backup)
 
 
-def _apply(directory, state, plan, dry_run=False):
+def _membership_deltas(before, after, changed):
+    old_records, new_records = dict(before), dict(after)
+
+    def members(record):
+        if record is None or record.get("is_deleted"):
+            return None, set()
+        value = _object(json.loads(record["value"]), "steam_cache")
+        return value["name"], _app_ids(value.get("added"), "steam_cache")
+
+    deltas = []
+    for key in changed:
+        old_name, old_ids = members(old_records.get(key))
+        new_name, new_ids = members(new_records.get(key))
+        deltas.append({
+            "collection": new_name or old_name,
+            "added": len(new_ids - old_ids),
+            "removed": len(old_ids - new_ids),
+        })
+    return deltas
+
+
+def _apply(directory, state, plan, dry_run=False, preview=None):
     if _steam_running():
         return "waiting_for_steam_close", 0
     if dry_run:
@@ -501,6 +575,8 @@ def _apply(directory, state, plan, dry_run=False):
     if not changed:
         return "unchanged", 0
     if dry_run:
+        if preview is not None:
+            preview.extend(_membership_deltas(rows, result[0], result[2]))
         return "would_apply", changed
     updated = {name: _json_bytes(value) for name, value in zip(_FILES, result, strict=True)}
     _assert_snapshot(directory, original, modes)
@@ -539,9 +615,9 @@ def _apply(directory, state, plan, dry_run=False):
     return "applied", changed
 
 
-def _plan(api, state, identity, fallback, extras, dry_run):
+def _plan(api, state, identity, fallback, extras, dry_run, status_collections=_DEFAULT_STATUS_COLLECTIONS):
     if dry_run:
-        return _fetch_plan(api, fallback, extras)
+        return _fetch_plan(api, fallback, extras, status_collections)
     plan_path, attempt_path = state / "plan.json", state / "refresh.json"
     now = int(time.time())
     cached = _read_private(plan_path)
@@ -558,7 +634,7 @@ def _plan(api, state, identity, fallback, extras, dry_run):
     attempt = {"identity": identity, "attempted_at": now}
     _atomic_write(attempt_path, _json_bytes(attempt))
     try:
-        plan = _fetch_plan(api, fallback, extras)
+        plan = _fetch_plan(api, fallback, extras, status_collections)
     except _SyncError as error:
         attempt["error"] = error.code
         _atomic_write(attempt_path, _json_bytes(attempt))
@@ -576,19 +652,22 @@ def _run(args, state, directory):
                 raise
     api = _profile(args.config, args.profile)
     fallback, extras = _supplement(args.supplement)
+    status_collections = tuple(dict.fromkeys(("completed", *args.status_collection))) if args.status_collection else _DEFAULT_STATUS_COLLECTIONS
     identity = _digest(_json_bytes([
         str(directory), api.url, api.key,
         {gid: sorted(fallback[gid]) for gid in sorted(fallback)},
         {name: sorted(extras[name]) for name in sorted(extras)},
+        status_collections,
     ]))
     try:
-        plan = _plan(api, state, identity, fallback, extras, args.dry_run)
+        plan = _plan(api, state, identity, fallback, extras, args.dry_run, status_collections)
     except _SyncError as error:
         if error.code == "waiting_for_storefront_sync":
             return {"status": error.code}
         raise
+    preview = []
     try:
-        status, changed = _apply(directory, state, plan, args.dry_run)
+        status, changed = _apply(directory, state, plan, args.dry_run, preview)
     except _SyncError as error:
         if error.code not in {"waiting_for_steam_close", "waiting_for_pending_uploads"}:
             raise
@@ -599,6 +678,7 @@ def _run(args, state, directory):
         "steam_apps": len({appid for collection in plan for appid in collection["added"]}),
         "app_memberships": sum(len(collection["added"]) for collection in plan),
         "changed": changed,
+        **({"membership_deltas": preview} if args.dry_run else {}),
     }
 
 
@@ -623,6 +703,7 @@ def main() -> int:
     parser.add_argument("--config", type=Path, default=Path.home() / ".config/nexorious/config.yaml")
     parser.add_argument("--profile", default="library-curator")
     parser.add_argument("--supplement", type=Path)
+    parser.add_argument("--status-collection", choices=_STATUS_NAMES, action="append")
     parser.add_argument("--state-dir", type=Path)
     args = parser.parse_args()
     os.umask(0o077)

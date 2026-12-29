@@ -211,7 +211,8 @@ describe('adding a platform', () => {
           platform: 'pc-windows',
           storefront: 'gog',
           ownership_status: 'owned',
-          hours_played: 0,
+          hours_played: null,
+          playtime_known: false,
           acquired_date: null,
         }),
       ]),
@@ -343,6 +344,23 @@ describe('changing a Copy', () => {
       expect(state.games[0].platforms).toEqual([{ ...steam(), hours_played: 20.25 }]),
     );
     await waitFor(() => expect(screen.getByRole('link', { name: 'Hades' })).toHaveFocus());
+  });
+
+  it('does not prefill an unknown copy with zero, but accepts zero explicitly', async () => {
+    const state = serve([
+      userGame('g1', 'Hades', {
+        platforms: [copy('c1', 'pc-windows', 'steam', { hours_played: 0, playtime_known: false })],
+      }),
+    ]);
+    renderApp('/games');
+    await openOn('Hades');
+    await user.click(await option('Set hours played…'));
+    const hours = await input('Set hours played');
+    expect(hours).toHaveValue(null);
+    await user.keyboard('{Enter}');
+    expect(state.writes).toEqual([]);
+    await user.type(hours, '0{Enter}');
+    await waitFor(() => expect(state.writes).toEqual(['PUT /api/user-games/g1/platforms/c1']));
   });
 
   it('offers only the Copies whose hours are not synced', async () => {
@@ -522,6 +540,33 @@ describe('setting the play status', () => {
     await menuClosed();
     await waitFor(() => expect(state.games[0].play_status).toBe('mastered'));
     await waitFor(() => expect(screen.getByRole('link', { name: 'Hades' })).toHaveFocus());
+  });
+
+  it('marks completion independently and leaves the planned pool intact', async () => {
+    const state = serve([
+      userGame('g1', 'Hades', {
+        completion_type: 'completable',
+        completion_status: 'incomplete',
+        engagement: 'playing',
+        mastery: 'expert',
+        retired: false,
+      }),
+    ]);
+    state.members.p1 = ['g1'];
+    renderApp('/games');
+    await openOn('Hades');
+    await user.click(await option('Set play status…'));
+    await user.click(await option('Completed'));
+    await menuClosed();
+    await waitFor(() =>
+      expect(state.games[0]).toMatchObject({
+        completion_status: 'completed',
+        engagement: 'playing',
+        mastery: 'expert',
+        retired: false,
+      }),
+    );
+    expect(state.members.p1).toEqual(['g1']);
   });
 
   it('goes back to the menu with Esc, which closes it with another', async () => {
@@ -836,7 +881,7 @@ describe('editing', () => {
     await user.click((await screen.findAllByRole('button', { name: 'Save Changes' }))[0]);
     await waitFor(() => expect(router.state.location.pathname).toBe('/games/g1'));
     expect(state.games[0].platforms[0].hours_played).toBe(5);
-    expect(state.games[0].play_status).toBe('in_progress');
+    expect(state.games[0].play_status).toBe('not_started');
   });
 
   it('puts the cursor in the notes with Edit notes, and not with Edit', async () => {

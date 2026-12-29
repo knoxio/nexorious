@@ -131,7 +131,7 @@ describe('use-games hooks', () => {
   });
 
   describe('useActiveGames', () => {
-    it('fetches in-progress and replay games in a single call of up to 100', async () => {
+    it('fetches games in the playing window using the server engagement facet', async () => {
       let requestCount = 0;
       let query: URLSearchParams | undefined;
       server.use(
@@ -146,7 +146,10 @@ describe('use-games hooks', () => {
 
       await waitFor(() => expect(result.current.isSuccess).toBe(true));
       expect(requestCount).toBe(1);
-      expect(query?.getAll('play_status')).toEqual(['in_progress', 'replay']);
+      expect(query?.getAll('engagement')).toEqual(['playing']);
+      expect(query?.has('play_status')).toBe(false);
+      expect(query?.get('kind')).toBe('game');
+      expect(query?.get('sort_by')).toBe('last_played');
       expect(query?.get('per_page')).toBe('100');
     });
   });

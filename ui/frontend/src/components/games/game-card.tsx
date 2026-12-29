@@ -7,9 +7,9 @@ import { useTranslation } from 'react-i18next';
 import { Timer, Gamepad2, Heart } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ttbTimes, formatIgdbRating, formatHoursPlayed, getCoverUrl } from '@/lib/game-utils';
-import { StatusLabel } from '@/components/games/status-label';
+import { GameStatusLabels, LastPlayedLabel } from '@/components/games/engagement-status-label';
+import { gameStatusColor } from '@/lib/engagement-colors';
 import { AchievementCount } from '@/components/games/achievement-progress';
-import { statusColor } from '@/lib/play-status';
 import { setGameReturn, type GameReturn } from '@/lib/game-return';
 import { PoolIndicator } from '@/components/games/pool-indicator';
 import { DlcBadge } from '@/components/games/dlc-badge';
@@ -102,7 +102,7 @@ export function GameCard({
           <span
             aria-hidden="true"
             className="absolute inset-y-0 left-0 w-[5px]"
-            style={{ backgroundColor: statusColor(game.play_status) }}
+            style={{ backgroundColor: gameStatusColor(game) }}
           />
         )}
 
@@ -184,11 +184,15 @@ export function GameCard({
                 <span className="font-medium text-foreground">{t('card.wishlisted')}</span>
               )
             ) : (
-              <StatusLabel status={game.play_status} className="min-w-0 truncate" />
+              <GameStatusLabels game={game} className="min-w-0 truncate" />
             )}
           </span>
           <span className="shrink-0">{formatHoursPlayed(game.hours_played)}</span>
         </div>
+
+        {!game.is_wishlisted && game.last_played_at && (
+          <LastPlayedLabel date={game.last_played_at} />
+        )}
 
         {/* Meta row 2: personal rating, IGDB rating, main-story time to beat */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-muted-foreground tabular-nums">

@@ -111,6 +111,27 @@ describe('GameDlcSection', () => {
     expect(within(card).getByText('In Progress')).toBeInTheDocument();
   });
 
+  it('shows engagement and completion separately for DLC', () => {
+    const expanded = {
+      ...info,
+      dlc: [
+        {
+          ...info.dlc[0],
+          library: {
+            ...info.dlc[0].library,
+            engagement: 'parked' as const,
+            completion_status: 'completed' as const,
+          },
+        },
+      ],
+    };
+    render(<GameDlcSection info={expanded} from={nfb} />);
+    const card = screen.getByRole('listitem', { name: /Live & Spooky/ });
+    expect(within(card).getByText('Parked')).toBeInTheDocument();
+    expect(within(card).getByText('Completed')).toBeInTheDocument();
+    expect(within(card).queryByText('In Progress')).not.toBeInTheDocument();
+  });
+
   it('leaves a way back to the game when a DLC is opened', async () => {
     sessionStorage.clear();
     render(<GameDlcSection info={info} from={nfb} />);

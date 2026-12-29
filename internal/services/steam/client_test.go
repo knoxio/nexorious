@@ -517,3 +517,49 @@ func newTestClient(h *http.Client, webAPI, store string) *steam.Client {
 		RateLimitRetryWait:  time.Nanosecond,
 	})
 }
+
+func TestGetOwnedGames_PreservesActivityEvidence(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	playedAt := now.Add(-time.Hour)
+	future := now.Add(time.Hour)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"response": map[string]any{
+				"games": []map[string]any{
+					{"appid": 1, "playtime_forever": 30, "rtime_last_played": playedAt.Unix(), "playtime_2weeks": 30},
+					{"appid": 2, "playtime_forever": 0, "rtime_last_played": 0},
+					{"appid": 3, "rtime_last_played": future.Unix()},
+					{"appid": 4, "playtime_forever": 60, "playtime_2weeks": 10},
+					{"appid": 5, "playtime_forever": -1, "rtime_last_played": -1},
+				},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	games, err := newTestClient(srv.Client(), srv.URL, srv.URL).GetOwnedGames(context.Background(), "key", "steamid")
+	if err != nil || len(games) != 5 {
+		t.Fatalf("GetOwnedGames: got %d games, err %v", len(games), err)
+	}
+	if got := games[0]; !got.PlaytimeKnown || got.PlaytimeHours != 0.5 ||
+		got.LastPlayedAt == nil || !got.LastPlayedAt.Equal(playedAt) ||
+		got.ActivityAfter != nil || got.ActivityBefore != nil {
+		t.Errorf("explicit activity: %+v", got)
+	}
+	if got := games[1]; !got.PlaytimeKnown || got.PlaytimeHours != 0 || got.LastPlayedAt != nil {
+		t.Errorf("known unplayed: %+v", got)
+	}
+	for _, i := range []int{2, 4} {
+		if got := games[i]; got.PlaytimeKnown || got.LastPlayedAt != nil || got.ActivityAfter != nil {
+			t.Errorf("missing or invalid evidence: %+v", got)
+		}
+	}
+	got := games[3]
+	if !got.PlaytimeKnown || got.LastPlayedAt != nil || got.ActivityAfter == nil || got.ActivityBefore == nil {
+		t.Fatalf("recent activity without exact date: %+v", got)
+	}
+	if got.ActivityBefore.Sub(*got.ActivityAfter) != 14*24*time.Hour ||
+		got.ActivityBefore.Before(now) || got.ActivityBefore.After(time.Now()) {
+		t.Errorf("invalid recent window: %v to %v", got.ActivityAfter, got.ActivityBefore)
+	}
+}

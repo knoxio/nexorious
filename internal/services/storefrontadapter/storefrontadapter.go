@@ -3,6 +3,7 @@ package storefrontadapter
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/drzero42/nexorious/internal/enum"
 )
@@ -27,8 +28,17 @@ type ExternalGameEntry struct {
 	// around the adapter, not by the adapter itself (#2122).
 	IGDBStoreID   string
 	Title         string
-	PlaytimeHours float64  // 0 when the storefront does not provide playtime; fractional when available (Steam, PSN)
-	Platforms     []string // canonical platforms.name slugs; the worker writes them as given
+	PlaytimeHours float64 // 0 when the storefront does not provide playtime; fractional when available (Steam, PSN)
+	// PlaytimeKnown marks a reported game-level total, including a known zero.
+	// Positive totals themselves are evidence; an unmarked zero is ambiguous.
+	PlaytimeKnown bool
+	// LastPlayedAt is the exact latest play timestamp when available. A
+	// recent-play window can instead be represented by ActivityAfter and
+	// ActivityBefore, with both endpoints required.
+	LastPlayedAt   *time.Time
+	ActivityAfter  *time.Time
+	ActivityBefore *time.Time
+	Platforms      []string // canonical platforms.name slugs; the worker writes them as given
 	// PlatformPlaytimeHours, when not nil, gives each of Platforms its own
 	// hours in place of PlaytimeHours (which then goes nowhere): a storefront
 	// that knows the hours per Copy (Nintendo eShop) sets it, keyed by the

@@ -17,6 +17,7 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/uptrace/bun"
 
+	"github.com/drzero42/nexorious/internal/activity"
 	"github.com/drzero42/nexorious/internal/apierror"
 	"github.com/drzero42/nexorious/internal/auth"
 	"github.com/drzero42/nexorious/internal/db/models"
@@ -42,13 +43,19 @@ func NewUserGamesHandler(db *bun.DB, lc *joblifecycle.Module) *UserGamesHandler 
 
 // createUserGameRequest is the body for POST /api/user-games.
 type createUserGameRequest struct {
-	GameID         int32             `json:"game_id"`
-	PlayStatus     *enum.PlayStatus  `json:"play_status"`
-	PersonalRating *int32            `json:"personal_rating"`
-	IsLoved        bool              `json:"is_loved"`
-	PersonalNotes  *string           `json:"personal_notes"`
-	IsWishlisted   bool              `json:"is_wishlisted"`
-	Platforms      []platformRequest `json:"platforms"`
+	GameID           int32                  `json:"game_id"`
+	PlayStatus       *enum.PlayStatus       `json:"play_status"`
+	CompletionType   *enum.CompletionType   `json:"completion_type"`
+	CompletionStatus *enum.CompletionStatus `json:"completion_status"`
+	CompletedAt      *time.Time             `json:"completed_at"`
+	Mastery          *enum.Mastery          `json:"mastery"`
+	Retired          *bool                  `json:"retired"`
+	RetiredAt        *time.Time             `json:"retired_at"`
+	PersonalRating   *int32                 `json:"personal_rating"`
+	IsLoved          bool                   `json:"is_loved"`
+	PersonalNotes    *string                `json:"personal_notes"`
+	IsWishlisted     bool                   `json:"is_wishlisted"`
+	Platforms        []platformRequest      `json:"platforms"`
 }
 
 // userGamePlatformResponse is the API DTO for a user game platform entry with nested detail objects.
@@ -59,6 +66,10 @@ type userGamePlatformResponse struct {
 	Storefront           *string               `json:"storefront"`
 	IsAvailable          bool                  `json:"is_available"`
 	HoursPlayed          *float64              `json:"hours_played"`
+	LastPlayedAt         *time.Time            `json:"last_played_at"`
+	PlaytimeKnown        bool                  `json:"playtime_known"`
+	ActivityAfter        *time.Time            `json:"activity_after"`
+	ActivityBefore       *time.Time            `json:"activity_before"`
 	AchievementsUnlocked *int                  `json:"achievements_unlocked"`
 	AchievementsTotal    *int                  `json:"achievements_total"`
 	OwnershipStatus      *enum.OwnershipStatus `json:"ownership_status"`
@@ -83,6 +94,10 @@ func toUserGamePlatformResponse(ugp models.UserGamePlatform) userGamePlatformRes
 		Storefront:           ugp.Storefront,
 		IsAvailable:          ugp.IsAvailable,
 		HoursPlayed:          ugp.HoursPlayed,
+		LastPlayedAt:         ugp.LastPlayedAt,
+		PlaytimeKnown:        ugp.PlaytimeKnown,
+		ActivityAfter:        ugp.ActivityAfter,
+		ActivityBefore:       ugp.ActivityBefore,
 		AchievementsUnlocked: ugp.AchievementsUnlocked,
 		AchievementsTotal:    ugp.AchievementsTotal,
 		OwnershipStatus:      ugp.OwnershipStatus,
@@ -187,13 +202,14 @@ func (h *UserGamesHandler) HandleListUserGames(c *echo.Context) error {
 	}
 
 	// Build filter. With ?pool=:id the pool's saved filter drives the query
-	// (owned + wishlist), AND NOT finished; ad-hoc facet params are not merged
+	// (owned + wishlist), excluding retired games; ad-hoc facet params are not merged
 	// in v1 (sort + pagination are still honoured).
 	poolID := c.QueryParam("pool")
 	fb := filter.NewFilterBuilder()
+	asOf := time.Now().UTC()
 
 	if poolID != "" {
-		isManual, err := h.applyPoolFilter(c.Request().Context(), fb, poolID, userID)
+		isManual, err := h.applyPoolFilter(c.Request().Context(), fb, poolID, userID, asOf)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return apierror.New(apierror.PoolNotFound)
@@ -207,7 +223,7 @@ func (h *UserGamesHandler) HandleListUserGames(c *echo.Context) error {
 				Total:     0, Page: page, PerPage: perPage, Pages: 1,
 			})
 		}
-	} else if err := applyUserGameFacetFilters(fb, c); err != nil {
+	} else if err := applyUserGameFacetFilters(fb, c, asOf); err != nil {
 		return err
 	}
 	onePerGame := poolID == "" && c.QueryParam("one_per_game") == "true"
@@ -276,9 +292,9 @@ func (h *UserGamesHandler) HandleListUserGames(c *echo.Context) error {
 
 	// Load the page's cards by id and put them in the id query's order.
 	var userGames []models.UserGame
-	if err := withUserGameRelations(h.db.NewSelect().
+	if err := withUserGameRelationsAt(h.db.NewSelect().
 		Model(&userGames).
-		Where("user_game.id IN (?)", bun.List(ids))).
+		Where("user_game.id IN (?)", bun.List(ids)), asOf).
 		Scan(ctx); err != nil {
 		return dbError(ctx, "list user games: load games", err)
 	}
@@ -478,8 +494,12 @@ func (h *UserGamesHandler) HandleCreateUserGame(c *echo.Context) error {
 			}
 			acquired = a
 		}
+		lastPlayed, err := parseLastPlayed(p.LastPlayedAt)
+		if err != nil {
+			return err
+		}
 		plats = append(plats, usergame.PlatformInput{
-			Platform: p.Platform, Storefront: p.Storefront, HoursPlayed: p.HoursPlayed,
+			Platform: p.Platform, Storefront: p.Storefront, HoursPlayed: p.HoursPlayed, LastPlayedAt: lastPlayed,
 			OwnershipStatus: p.OwnershipStatus, IsAvailable: p.IsAvailable, AcquiredDate: acquired,
 		})
 	}
@@ -490,6 +510,7 @@ func (h *UserGamesHandler) HandleCreateUserGame(c *echo.Context) error {
 		Mode:           usergame.ModeCreate,
 		Platforms:      plats,
 		PlayStatus:     req.PlayStatus,
+		Status:         usergame.StatusFields{CompletionType: req.CompletionType, CompletionStatus: req.CompletionStatus, CompletedAt: req.CompletedAt, Mastery: req.Mastery, Retired: req.Retired, RetiredAt: req.RetiredAt},
 		PersonalRating: req.PersonalRating,
 		IsLoved:        req.IsLoved,
 		PersonalNotes:  req.PersonalNotes,
@@ -556,7 +577,7 @@ func (h *UserGamesHandler) HandleUpdateUserGame(c *echo.Context) error {
 		if immutableUpdateFields[k] {
 			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("field %q cannot be updated", k))
 		}
-		if !allowedUpdateFields[k] {
+		if !allowedUpdateFields[k] && !statusUpdateKeys[k] {
 			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("unknown field %q", k))
 		}
 	}
@@ -588,7 +609,11 @@ func (h *UserGamesHandler) HandleUpdateUserGame(c *echo.Context) error {
 	ctx := c.Request().Context()
 
 	// Map allowed JSON keys onto UpdateFieldsParams.
-	p := usergame.UpdateFieldsParams{UserID: userID, UserGameID: id, PlayStatus: playStatus}
+	status, err := readStatusFields(body)
+	if err != nil {
+		return err
+	}
+	p := usergame.UpdateFieldsParams{UserID: userID, UserGameID: id, PlayStatus: playStatus, Status: status}
 	if v, ok := body["personal_notes"]; ok {
 		if v == nil {
 			p.ClearPersonalNotes = true
@@ -754,21 +779,30 @@ func (h *UserGamesHandler) HandleBulkUpdate(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "updates must not be empty")
 	}
 
-	ps, ok := req.Updates["play_status"]
-	if !ok {
-		return echo.NewHTTPError(http.StatusBadRequest, "updates must include play_status")
+	var playStatus enum.PlayStatus
+	if value, ok := req.Updates["play_status"]; ok {
+		raw, valid := value.(string)
+		playStatus = enum.PlayStatus(raw)
+		if !valid || !playStatus.Valid() {
+			return echo.NewHTTPError(http.StatusBadRequest, "invalid play_status")
+		}
 	}
-	psStr, ok := ps.(string)
-	if !ok {
-		return echo.NewHTTPError(http.StatusBadRequest, "play_status must be a string")
+	for key := range req.Updates {
+		if key != "play_status" && !statusUpdateKeys[key] {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("unknown field %q", key))
+		}
 	}
-	playStatus := enum.PlayStatus(psStr)
+	status, err := readStatusFields(req.Updates)
+	if err != nil {
+		return err
+	}
 
 	ctx := context.WithoutCancel(c.Request().Context())
 	updated, err := usergame.SetPlayStatusBulk(ctx, h.db, usergame.BulkStatusParams{
 		UserID:      userID,
 		UserGameIDs: req.IDs,
 		PlayStatus:  playStatus,
+		Status:      status,
 	})
 	if err != nil {
 		return h.httpError(c, err)
@@ -833,6 +867,7 @@ type platformRequest struct {
 	Storefront      *string               `json:"storefront"`
 	IsAvailable     *bool                 `json:"is_available"`
 	HoursPlayed     *float64              `json:"hours_played"`
+	LastPlayedAt    *string               `json:"last_played_at"`
 	OwnershipStatus *enum.OwnershipStatus `json:"ownership_status"`
 	AcquiredDate    *string               `json:"acquired_date"`
 }
@@ -847,6 +882,17 @@ func parseAcquiredDate(s string) (*time.Time, error) {
 		}
 	}
 	return nil, fmt.Errorf("invalid acquired_date %q (want YYYY-MM-DD)", s)
+}
+
+func parseLastPlayed(value *string) (*time.Time, error) {
+	if value == nil || *value == "" {
+		return nil, nil
+	}
+	parsed, err := time.Parse(time.RFC3339, *value)
+	if err != nil {
+		return nil, echo.NewHTTPError(http.StatusBadRequest, "invalid last_played_at")
+	}
+	return &parsed, nil
 }
 
 // HandleListPlatforms handles GET /api/user-games/:id/platforms.
@@ -900,10 +946,15 @@ func (h *UserGamesHandler) HandleCreatePlatform(c *echo.Context) error {
 		acquiredDate = acquired
 	}
 
+	lastPlayed, err := parseLastPlayed(req.LastPlayedAt)
+	if err != nil {
+		return err
+	}
 	platIn := usergame.PlatformInput{
 		Platform:        req.Platform,
 		Storefront:      req.Storefront,
 		HoursPlayed:     req.HoursPlayed,
+		LastPlayedAt:    lastPlayed,
 		OwnershipStatus: req.OwnershipStatus,
 		IsAvailable:     req.IsAvailable,
 		AcquiredDate:    acquiredDate,
@@ -971,12 +1022,18 @@ func (h *UserGamesHandler) HandleUpdatePlatform(c *echo.Context) error {
 
 	// An empty platform or ownership_status is "not provided";
 	// usergame.UpdatePlatform leaves those columns unchanged.
+	lastPlayed, err := parseLastPlayed(req.LastPlayedAt)
+	if err != nil {
+		return err
+	}
 	fields := usergame.PlatformInput{
-		Platform:        req.Platform,
-		Storefront:      req.Storefront,
-		IsAvailable:     req.IsAvailable,
-		HoursPlayed:     req.HoursPlayed,
-		OwnershipStatus: req.OwnershipStatus,
+		Platform:          req.Platform,
+		Storefront:        req.Storefront,
+		IsAvailable:       req.IsAvailable,
+		HoursPlayed:       req.HoursPlayed,
+		LastPlayedAt:      lastPlayed,
+		ClearLastPlayedAt: req.LastPlayedAt != nil && *req.LastPlayedAt == "",
+		OwnershipStatus:   req.OwnershipStatus,
 	}
 	// An empty storefront clears it to NULL, like an empty acquired_date (#1501).
 	if req.Storefront != nil && *req.Storefront == "" {
@@ -1054,10 +1111,15 @@ func (h *UserGamesHandler) HandleMoveToLibrary(c *echo.Context) error {
 			}
 			acquiredDate = acquired
 		}
+		lastPlayed, err := parseLastPlayed(p.LastPlayedAt)
+		if err != nil {
+			return err
+		}
 		platIns = append(platIns, usergame.PlatformInput{
 			Platform:        p.Platform,
 			Storefront:      p.Storefront,
 			HoursPlayed:     p.HoursPlayed,
+			LastPlayedAt:    lastPlayed,
 			OwnershipStatus: p.OwnershipStatus,
 			IsAvailable:     p.IsAvailable,
 			AcquiredDate:    acquiredDate,
@@ -1101,15 +1163,19 @@ type FilterOptionsResponse struct {
 
 // CollectionStatsResponse is the response for GET /api/user-games/stats.
 type CollectionStatsResponse struct {
-	TotalGames       int            `json:"total_games"`
-	CompletionStats  map[string]int `json:"completion_stats"`
-	OwnershipStats   map[string]int `json:"ownership_stats"`
-	PlatformStats    map[string]int `json:"platform_stats"`
-	GenreStats       map[string]int `json:"genre_stats"`
-	PileOfShame      int            `json:"pile_of_shame"`
-	CompletionRate   float64        `json:"completion_rate"`
-	AverageRating    *float64       `json:"average_rating"`
-	TotalHoursPlayed float64        `json:"total_hours_played"`
+	TotalGames             int            `json:"total_games"`
+	CompletionStats        map[string]int `json:"completion_stats"`
+	EngagementStats        map[string]int `json:"engagement_stats"`
+	CompletionOutcomeStats map[string]int `json:"completion_outcome_stats"`
+	CompletionTypeStats    map[string]int `json:"completion_type_stats"`
+	CompletionOutcomeRate  float64        `json:"completion_outcome_rate"`
+	OwnershipStats         map[string]int `json:"ownership_stats"`
+	PlatformStats          map[string]int `json:"platform_stats"`
+	GenreStats             map[string]int `json:"genre_stats"`
+	PileOfShame            int            `json:"pile_of_shame"`
+	CompletionRate         float64        `json:"completion_rate"`
+	AverageRating          *float64       `json:"average_rating"`
+	TotalHoursPlayed       float64        `json:"total_hours_played"`
 }
 
 // ── Utility helpers ─────────────────────────────────────────────────────
@@ -1186,15 +1252,19 @@ func validPlayStatusParams(c *echo.Context) []string {
 // request onto fb. It is the single source of truth for the user-game list
 // facets, shared by HandleListUserGames (non-pool branch) and
 // HandleListUserGameIDs so the list view and "select all matching filter"
-// can never drift on a facet again (issue #969). It returns the coded error
-// of an invalid achievement filter, the only facet that refuses bad input.
-func applyUserGameFacetFilters(fb *filter.FilterBuilder, c *echo.Context) error {
+// can never drift on a facet again (issue #969). Invalid achievement and independent
+// status filters are rejected rather than broadening a potentially destructive selection.
+func applyUserGameFacetFilters(fb *filter.FilterBuilder, c *echo.Context, asOf time.Time) error {
 	achievements, err := filter.ParseAchievementFilter(c.QueryParam)
 	if err != nil {
 		return err
 	}
 	filter.ApplyAchievements(fb, achievements)
 	filter.ApplyPlayStatus(fb, validPlayStatusParams(c))
+	if err := filter.ValidateGameStatusFacets(c.QueryParams()); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	}
+	filter.ApplyGameStatusFacets(fb, c.QueryParams(), asOf)
 	filter.ApplyOwnershipStatus(fb, c.QueryParam("ownership_status"))
 	filter.ApplySearch(fb, c.QueryParam("q"))
 	filter.ApplyWishlist(fb, c.QueryParam("wishlist") == "true")
@@ -1242,7 +1312,7 @@ func applyUserGameFacetFilters(fb *filter.FilterBuilder, c *echo.Context) error 
 }
 
 // applyPoolFilter loads pool poolID's saved filter (owned by userID) and applies
-// it — plus the global finished-status exclusion (NULL stays eligible) — to fb.
+// it along with the global retirement exclusion to fb.
 // It is the single source of truth for the ?pool= branch, shared by
 // HandleListUserGames and HandleListUserGameIDs so the pool list view and "select
 // all matching filter" can never drift on the pool dimension (issue #997).
@@ -1251,7 +1321,7 @@ func applyUserGameFacetFilters(fb *filter.FilterBuilder, c *echo.Context) error 
 // should return an empty result set rather than every game. A missing pool returns
 // sql.ErrNoRows (caller maps to 404); a malformed stored filter returns a non-nil
 // err (caller maps to 500).
-func (h *UserGamesHandler) applyPoolFilter(ctx context.Context, fb *filter.FilterBuilder, poolID, userID string) (isManual bool, err error) {
+func (h *UserGamesHandler) applyPoolFilter(ctx context.Context, fb *filter.FilterBuilder, poolID, userID string, asOf time.Time) (isManual bool, err error) {
 	// Scan the nullable jsonb column into *string: a NULL filter yields nil
 	// (a pure manual pool); a stored filter yields its JSON text.
 	var rawStr *string
@@ -1267,10 +1337,9 @@ func (h *UserGamesHandler) applyPoolFilter(ctx context.Context, fb *filter.Filte
 	if err != nil {
 		return false, err
 	}
-	filter.ApplyPoolFilter(fb, pf)
+	filter.ApplyPoolFilter(fb, pf, asOf)
 	fb.AddWhere(func(q *bun.SelectQuery) *bun.SelectQuery {
-		return q.Where("(ug.play_status IS NULL OR ug.play_status NOT IN (?))",
-			bun.List(enum.FinishedPlayStatusStrings()))
+		return q.Where("NOT ug.retired")
 	})
 	return false, nil
 }
@@ -1286,8 +1355,9 @@ func (h *UserGamesHandler) HandleListUserGameIDs(c *echo.Context) error {
 	// With ?pool=:id the pool's saved filter drives the id set, mirroring
 	// HandleListUserGames; otherwise apply the ad-hoc facet params.
 	fb := filter.NewFilterBuilder()
+	asOf := time.Now().UTC()
 	if poolID := c.QueryParam("pool"); poolID != "" {
-		isManual, err := h.applyPoolFilter(ctx, fb, poolID, userID)
+		isManual, err := h.applyPoolFilter(ctx, fb, poolID, userID, asOf)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return apierror.New(apierror.PoolNotFound)
@@ -1299,7 +1369,7 @@ func (h *UserGamesHandler) HandleListUserGameIDs(c *echo.Context) error {
 			return c.JSON(http.StatusOK, UserGameIDsResponse{IDs: []string{}})
 		}
 	} else {
-		if err := applyUserGameFacetFilters(fb, c); err != nil {
+		if err := applyUserGameFacetFilters(fb, c, asOf); err != nil {
 			return err
 		}
 		// Select-all reaches only the entries the list shows (#2018).
@@ -1375,10 +1445,13 @@ func (h *UserGamesHandler) HandleCollectionStats(c *echo.Context) error {
 
 	ctx := c.Request().Context()
 	resp := CollectionStatsResponse{
-		CompletionStats: map[string]int{},
-		OwnershipStats:  map[string]int{},
-		PlatformStats:   map[string]int{},
-		GenreStats:      map[string]int{},
+		CompletionStats:        map[string]int{},
+		EngagementStats:        map[string]int{},
+		CompletionOutcomeStats: map[string]int{},
+		CompletionTypeStats:    map[string]int{},
+		OwnershipStats:         map[string]int{},
+		PlatformStats:          map[string]int{},
+		GenreStats:             map[string]int{},
 	}
 	for _, s := range enum.AllPlayStatuses() {
 		resp.CompletionStats[s] = 0
@@ -1416,6 +1489,50 @@ func (h *UserGamesHandler) HandleCollectionStats(c *echo.Context) error {
 	}
 	for _, sc := range statusCounts {
 		resp.CompletionStats[sc.PlayStatus] = sc.Count
+	}
+
+	// Independent dimensions share one snapshot time for all activity counts.
+	type stateCount struct {
+		Engagement       string `bun:"engagement"`
+		CompletionStatus string `bun:"completion_status"`
+		CompletionType   string `bun:"completion_type"`
+		Count            int    `bun:"count"`
+	}
+	var stateCounts []stateCount
+	statusFilter := filter.NewFilterBuilder()
+	filter.ApplyKind(statusFilter, filter.KindGame)
+	filter.ApplyWishlist(statusFilter, false)
+	statusQuery := h.db.NewSelect().TableExpr("user_games AS ug").
+		ColumnExpr(activity.EngagementSQL+" AS engagement", time.Now().UTC()).
+		ColumnExpr("ug.completion_status, ug.completion_type, COUNT(*) AS count").
+		Where("ug.user_id = ?", userID)
+	err = statusFilter.Apply(statusQuery).GroupExpr("1, 2, 3").Scan(ctx, &stateCounts)
+	if err != nil {
+		return dbError(ctx, "collection stats: independent status", err)
+	}
+	for _, status := range enum.AllEngagements() {
+		resp.EngagementStats[status] = 0
+	}
+	for _, status := range enum.AllCompletionStatuses() {
+		resp.CompletionOutcomeStats[status] = 0
+	}
+	for _, kind := range enum.AllCompletionTypes() {
+		resp.CompletionTypeStats[kind] = 0
+	}
+	var finiteTotal, finiteCompleted int
+	for _, row := range stateCounts {
+		resp.EngagementStats[row.Engagement] += row.Count
+		resp.CompletionOutcomeStats[row.CompletionStatus] += row.Count
+		resp.CompletionTypeStats[row.CompletionType] += row.Count
+		if row.CompletionType == "completable" {
+			finiteTotal += row.Count
+			if row.CompletionStatus == "completed" {
+				finiteCompleted += row.Count
+			}
+		}
+	}
+	if finiteTotal > 0 {
+		resp.CompletionOutcomeRate = math.Round(float64(finiteCompleted)/float64(finiteTotal)*10000) / 100
 	}
 
 	// ownership_stats: a platform with no ownership status is left out, as

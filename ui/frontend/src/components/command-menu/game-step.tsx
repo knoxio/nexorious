@@ -15,6 +15,7 @@ import {
 import { useStatusLabels } from '@/hooks/use-status-labels';
 import { useAllTags, useChangeUserGameTag } from '@/hooks/use-tags';
 import { PLAY_STATUSES } from '@/lib/play-status';
+import { manualStatusActions } from '@/lib/manual-status-actions';
 import { AcquiredStep, AddCopyStep, HoursStep, OwnershipStep, RemoveCopyStep } from './copy-steps';
 import { useCurrentGame } from './current-game';
 import { StepList, type StepItem } from './step-list';
@@ -33,10 +34,28 @@ function ColorDot({ color }: { color: string | null }) {
 
 function StatusStep({ current, onBack, onDone }: StepProps) {
   const { t } = useTranslation('shell');
+  const { t: tGames } = useTranslation('games');
   const showFailure = useShowFailure();
   const { playStatusLabel } = useStatusLabels();
   const { data: game, isError } = useCurrentGame(current);
   const { mutateAsync: changeGame } = useChangeUserGame(current.id);
+
+  if (game?.completion_type !== undefined) {
+    return (
+      <StepList
+        title={t('commandMenu.game.statusTitle')}
+        subtitle={game.game.title}
+        placeholder={t('commandMenu.game.statusPlaceholder')}
+        items={manualStatusActions(tGames, game)}
+        render={({ label }) => label}
+        onPick={({ updates }) => {
+          onDone();
+          showFailure(changeGame(updates));
+        }}
+        onBack={onBack}
+      />
+    );
+  }
 
   return (
     <StepList

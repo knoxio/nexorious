@@ -134,6 +134,7 @@ func upsertGame(ctx context.Context, db *bun.DB, e ExternalGameEntry, p Dispatch
 			IGDBStoreID:     e.IGDBStoreID,
 			OwnershipStatus: e.OwnershipStatus, SourceMetadata: e.SourceMetadata, StoreLink: e.StoreLink,
 			Platforms: platforms, PlaytimeHours: e.PlaytimeHours, PlatformPlaytimeHours: e.PlatformPlaytimeHours,
+			PlaytimeKnown: e.PlaytimeKnown, LastPlayedAt: e.LastPlayedAt, ActivityAfter: e.ActivityAfter, ActivityBefore: e.ActivityBefore,
 			AchievementsUnlocked: e.AchievementsUnlocked, AchievementsTotal: e.AchievementsTotal,
 		}); err != nil {
 			return err

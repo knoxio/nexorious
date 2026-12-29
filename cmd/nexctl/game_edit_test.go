@@ -74,3 +74,38 @@ func TestGameEditFilterSingleConfirms(t *testing.T) {
 		t.Fatal("edit applied a mutation despite declined confirmation")
 	}
 }
+
+func TestGameEditIndependentStatus(t *testing.T) {
+	const id = "123e4567-e89b-12d3-a456-426614174000"
+	mux := http.NewServeMux()
+	var updated bool
+	mux.HandleFunc("/api/user-games/"+id, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut {
+			var body map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Error(err)
+			}
+			if body["completion_type"] != "open_ended" || body["completion_status"] != "incomplete" || body["retired"] != false {
+				t.Errorf("update = %v", body)
+			}
+			if value, found := body["mastery"]; !found || value != nil {
+				t.Errorf("expected explicit mastery clear, got %v", body)
+			}
+			if _, found := body["play_status"]; found {
+				t.Errorf("legacy status unexpectedly edited")
+			}
+			updated = true
+		}
+		if err := json.NewEncoder(w).Encode(map[string]any{"id": id, "game": map[string]any{"title": "Factory"}}); err != nil {
+			t.Error(err)
+		}
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	if out, err := runNexctl(t, srv.URL, "", "game", "edit", id, "--completion-type", "open_ended", "--completion-status", "incomplete", "--mastery=", "--retired=false"); err != nil {
+		t.Fatalf("edit: %v\n%s", err, out)
+	}
+	if !updated {
+		t.Fatal("expected independent status update")
+	}
+}

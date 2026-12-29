@@ -20,7 +20,7 @@ import { AchievementCount } from '@/components/games/achievement-progress';
 import { useTranslation } from 'react-i18next';
 import { useMediaQuery } from '@/hooks';
 import { ttbTimes, formatIgdbRating, formatHoursPlayed, getCoverUrl } from '@/lib/game-utils';
-import { StatusLabel } from '@/components/games/status-label';
+import { GameStatusLabels, LastPlayedLabel } from '@/components/games/engagement-status-label';
 import { PoolIndicator } from '@/components/games/pool-indicator';
 import { DlcBadge } from '@/components/games/dlc-badge';
 import { VersionsBadge } from '@/components/games/versions-badge';
@@ -198,6 +198,7 @@ function GameStatRow({ game }: { game: UserGame }) {
         <Timer className="h-3 w-3" />
         {formatHoursPlayed(game.hours_played)}
       </span>
+      {game.last_played_at && <LastPlayedLabel date={game.last_played_at} />}
       {game.achievement_progress && <AchievementCount progress={game.achievement_progress} />}
       {game.personal_rating ? (
         <span className="flex items-center gap-1">
@@ -246,7 +247,7 @@ function GameCard({
         <div className="flex flex-wrap items-center gap-2">
           <DlcBadge gameType={game.game?.igdb_game_type} />
           <VersionsBadge count={game.versions_owned} />
-          <StatusLabel status={game.play_status} variant="chip" />
+          <GameStatusLabels game={game} variant="chip" />
           <PlatformIconList platforms={game.platforms ?? []} size="sm" showLabels />
           <PoolIndicator pools={game.pools} />
         </div>
@@ -364,7 +365,10 @@ function GameTable({
                   </div>
                 </TableCell>
                 <TableCell>
-                  <StatusLabel status={game.play_status} variant="chip" />
+                  <div className="flex flex-col items-start gap-1">
+                    <GameStatusLabels game={game} variant="chip" />
+                    {game.last_played_at && <LastPlayedLabel date={game.last_played_at} />}
+                  </div>
                 </TableCell>
                 <TableCell>
                   <PlatformIconList platforms={game.platforms ?? []} size="sm" showLabels />

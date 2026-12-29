@@ -10,7 +10,7 @@ import (
 // (internal/worker/tasks/export.go). Every row carries an igdb_id (the
 // IGDB-keyed games.id), so matching is a direct id match (#1022) — no title
 // matching, nothing in pending_review. play_status is exported verbatim as one
-// of the eight canonical values, so the status ValueMap is an identity map over
+// of the nine canonical values, so the status ValueMap is an identity map over
 // them. platforms is a semicolon-joined list of canonical platform slugs, read
 // via the PlatformSeparator extension. The updated_at column has no model home
 // and is dropped. See docs/nexorious-csv-import.md.
@@ -34,6 +34,15 @@ func NexoriousCSV() Config {
 				ValueMap: playStatusIdentityMap(),
 				Default:  enum.PlayStatusNotStarted,
 			},
+		},
+		IndependentStatus: &IndependentStatusColumns{
+			CompletionType:   "completion_type",
+			CompletionStatus: "completion_status",
+			CompletedAt:      "completed_at",
+			Mastery:          "mastery",
+			Retired:          "retired",
+			RetiredAt:        "retired_at",
+			LegacyPlayStatus: "legacy_play_status",
 		},
 		Platform: PlatformConfig{
 			Simple: &PlatformSimple{

@@ -15,12 +15,11 @@
 //   - Members: a game joins a pool as a Candidate (no position). Only
 //     SetQueue gives positions: the listed ids, which must all be members,
 //     become the Queue in order and every other member is demoted to
-//     Candidate. A Finished game may be added; a pool is the plan, and
-//     playing a Finished game again is a plan like any other.
-//   - Finished: a game leaves every pool when its play status changes from a
-//     non-Finished status to a Finished one (LeaveAllPools). The caller,
-//     internal/usergame, knows the old status and detects that transition;
-//     a Finished → Finished change keeps the game where the user put it.
+//     Candidate. A completed or expert game may be added; a pool is the
+//     plan, including plans to revisit a game.
+//   - Retirement: explicitly retiring a game removes it from every pool
+//     (LeaveAllPools). The caller, internal/usergame, detects the false-to-true
+//     transition. Completion, mastery and activity changes keep memberships.
 //   - Import: an Import's pools are applied additively (ApplyImport). A pool
 //     is found by name or created; an existing pool's name, color and filter
 //     are never changed and the members the Import adds to it join as

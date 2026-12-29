@@ -1,4 +1,24 @@
 {
+  "discovery": {
+    "title": "Descubre juegos",
+    "intent": {
+      "resume": "Sigue jugando",
+      "rediscover": "Redescubre juegos",
+      "unplayed": "Prueba un juego sin jugar"
+    },
+    "reason": {
+      "recent_activity": "Jugado en los últimos 30 días",
+      "parked": "Jugado por última vez hace al menos 180 días",
+      "unplayed": "Tiempo de juego registrado de cero",
+      "loved": "Te encanta este juego",
+      "rated_highly": "Has valorado muy bien este juego",
+      "preferred_genre": "Relacionado con un juego de {{genre}} que te gusta",
+      "related_expertise": "Dominas otro juego de {{genre}}",
+      "completed_goal": "Completaste un objetivo anteriormente",
+      "unfinished_goal": "Marcaste su objetivo como incompleto",
+      "open_ended": "Juego sin final definido"
+    }
+  },
   "unknownGame": "Juego desconocido",
   "library": {
     "pageTitle": "Biblioteca | Nexorious",
@@ -401,5 +421,64 @@
     "addName": "Añadir {{title}}",
     "dlcOf": "DLC de",
     "baseGame": "su juego base"
+  },
+  "engagement": {
+    "heading": "Actividad y finalización",
+    "engagement": "Actividad",
+    "completionType": "Tipo de finalización",
+    "completionStatus": "Finalización",
+    "mastery": "Dominio",
+    "completedAt": "Fecha de finalización",
+    "lastPlayed": "Última partida",
+    "retired": "Retirado",
+    "restore": "Restaurar",
+    "retire": "Retirar",
+    "retiredHint": "Retirar el juego lo excluye de las recomendaciones hasta que lo restaures.",
+    "automatic": "Se actualiza automáticamente según el historial de juego.",
+    "noDate": "Fecha desconocida",
+    "unset": "Sin valorar",
+    "changeFailed": "No se pudo actualizar el estado del juego",
+    "bulkChange": "Cambiar estado",
+    "bulkTitle": "Actualizar {{count}} juegos seleccionados",
+    "bulkHint": "Solo se modificarán los campos que selecciones.",
+    "review": "Revisar tipos de finalización",
+    "status": {
+      "playing": "Jugando",
+      "active": "Activo",
+      "recently_played": "Jugado recientemente",
+      "parked": "En pausa",
+      "played_previously": "Jugado anteriormente",
+      "unplayed": "Sin jugar",
+      "unknown": "Desconocido",
+      "retired": "Retirado"
+    },
+    "types": {
+      "unclassified": "Sin clasificar",
+      "completable": "Completable",
+      "open_ended": "Sin final definido"
+    },
+    "outcome": {
+      "unknown": "Desconocido",
+      "incomplete": "Incompleto",
+      "completed": "Completado"
+    },
+    "levels": {
+      "unfamiliar": "Principiante",
+      "familiar": "Familiarizado",
+      "proficient": "Competente",
+      "expert": "Experto"
+    },
+    "legacyStatus": "Estado anterior",
+    "legacyHint": "Estado anterior del juego, conservado como referencia.",
+    "current": "Jugando ahora",
+    "activeLibrary": "Biblioteca activa",
+    "recent": "Jugado recientemente",
+    "rediscover": "Redescubrir",
+    "breakdown": "Desglose de actividad",
+    "playedCount": "Juegos sin jugar",
+    "completionBreakdown": "Desglose de finalización",
+    "completionTypeBreakdown": "Tipos de finalización",
+    "masterySummary": "Dominio: {{level}}",
+    "lastPlayedOn": "Última partida: {{date}}"
   }
 }

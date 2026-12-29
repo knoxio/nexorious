@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/uptrace/bun"
 
+	"github.com/drzero42/nexorious/internal/activity"
 	"github.com/drzero42/nexorious/internal/enum"
 	"github.com/drzero42/nexorious/internal/igdbgame"
 )
@@ -36,8 +38,12 @@ type Sighting struct {
 	IGDBStoreID string
 	// Platforms are canonical platform slugs, already resolved by the caller.
 	// PlaytimeHours and the achievements go on the first one.
-	Platforms     []string
-	PlaytimeHours float64
+	Platforms      []string
+	PlaytimeHours  float64
+	PlaytimeKnown  bool
+	LastPlayedAt   *time.Time
+	ActivityAfter  *time.Time
+	ActivityBefore *time.Time
 	// PlatformPlaytimeHours, when not nil, gives each platform its own hours
 	// in place of PlaytimeHours; a platform missing from it gets 0.
 	PlatformPlaytimeHours map[string]float64
@@ -95,26 +101,34 @@ func nullableJSON(b []byte) any {
 }
 
 func upsertPlatforms(ctx context.Context, db bun.IDB, id string, s Sighting) error {
+	exact, after, before := activity.Normalize(s.LastPlayedAt, s.ActivityAfter, s.ActivityBefore, time.Now())
 	for i, platform := range s.Platforms {
 		hours := 0.0
+		known := s.PlaytimeKnown || s.PlaytimeHours > 0
+		var lastPlayedAt, activityAfter, activityBefore *time.Time
 		var unlocked, total *int
 		if s.PlatformPlaytimeHours != nil {
-			hours = s.PlatformPlaytimeHours[platform]
+			hours, known = s.PlatformPlaytimeHours[platform]
 		} else if i == 0 {
 			hours = s.PlaytimeHours
 		}
 		if i == 0 {
 			unlocked = s.AchievementsUnlocked
 			total = s.AchievementsTotal
+			lastPlayedAt, activityAfter, activityBefore = exact, after, before
 		}
 		if _, err := db.NewRaw(`
-			INSERT INTO external_game_platforms (id, external_game_id, platform, hours_played, achievements_unlocked, achievements_total, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, now())
+			INSERT INTO external_game_platforms (id, external_game_id, platform, hours_played, achievements_unlocked, achievements_total, last_played_at, activity_after, activity_before, playtime_known, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now())
 			ON CONFLICT (external_game_id, platform) DO UPDATE SET
 				hours_played = GREATEST(EXCLUDED.hours_played, external_game_platforms.hours_played),
 				achievements_unlocked = COALESCE(EXCLUDED.achievements_unlocked, external_game_platforms.achievements_unlocked),
-				achievements_total = COALESCE(EXCLUDED.achievements_total, external_game_platforms.achievements_total)`,
-			uuid.NewString(), id, platform, hours, unlocked, total,
+				achievements_total = COALESCE(EXCLUDED.achievements_total, external_game_platforms.achievements_total),
+				last_played_at = greatest(EXCLUDED.last_played_at, external_game_platforms.last_played_at),
+				activity_after = greatest(EXCLUDED.activity_after, external_game_platforms.activity_after),
+				activity_before = greatest(EXCLUDED.activity_before, external_game_platforms.activity_before),
+				playtime_known = EXCLUDED.playtime_known OR external_game_platforms.playtime_known`,
+			uuid.NewString(), id, platform, hours, unlocked, total, lastPlayedAt, activityAfter, activityBefore, known,
 		).Exec(ctx); err != nil {
 			return fmt.Errorf("upsert platform %s: %w", platform, err)
 		}

@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
+
+	"github.com/drzero42/nexorious/internal/enum"
 )
 
 const (
@@ -181,5 +184,36 @@ func TestForUserGame_DLCPlatforms(t *testing.T) {
 	}
 	if p := got.DLC[1].Platforms; p == nil || len(p) != 0 {
 		t.Errorf("The Timeloop platforms = %#v, want an empty list", p)
+	}
+}
+
+func TestForUserGame_IndependentStatus(t *testing.T) {
+	seedNFB(t)
+	exec(t, `UPDATE user_games SET completion_type = 'completable', completion_status = 'completed', mastery = 'proficient', retired = true WHERE id = 'ug-nfb'`)
+	exec(t, `UPDATE user_games SET completion_type = 'open_ended', completion_status = 'incomplete', mastery = 'expert' WHERE id = 'ug-spooky'`)
+	exec(t, `INSERT INTO user_game_platforms (id, user_game_id, platform, last_played_at) VALUES ('copy-spooky', 'ug-spooky', 'pc-windows', ?)`, time.Now().UTC().Add(-time.Hour))
+
+	got, err := ForUserGame(context.Background(), testDB, "u1", "ug-nfb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.DLC) != 1 {
+		t.Fatalf("DLC = %+v, want one owned child", got.DLC)
+	}
+	child := got.DLC[0].Library
+	if child.Engagement != enum.EngagementPlaying || child.CompletionType != enum.CompletionTypeOpenEnded || child.CompletionStatus != enum.CompletionStatusIncomplete || child.Mastery == nil || *child.Mastery != enum.MasteryExpert || child.Retired || child.PlayStatus != enum.PlayStatusInProgress {
+		t.Errorf("child = %+v, want playing, incomplete open-ended expert and legacy in-progress", child)
+	}
+
+	got, err = ForUserGame(context.Background(), testDB, "u1", "ug-spooky")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Parent == nil || got.Parent.Library == nil {
+		t.Fatalf("missing owned parent: %+v", got.Parent)
+	}
+	parent := got.Parent.Library
+	if parent.Engagement != enum.EngagementRetired || parent.CompletionType != enum.CompletionTypeCompletable || parent.CompletionStatus != enum.CompletionStatusCompleted || parent.Mastery == nil || *parent.Mastery != enum.MasteryProficient || !parent.Retired || parent.PlayStatus != enum.PlayStatusCompleted {
+		t.Errorf("parent = %+v, want retired, complete and proficient", parent)
 	}
 }

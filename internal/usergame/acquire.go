@@ -16,16 +16,19 @@ import (
 )
 
 // Acquire ensures the user owns the game on the supplied platforms, running the
-// full acquire invariant set (clear-wishlist, promote-if-played, optional tag
+// full acquire invariant set (clear-wishlist, optional tag
 // reconcile) atomically (#1056). Given a bun.Tx it runs in a savepoint of the
 // caller's transaction. Returns ErrValidation if PlayStatus is set but not a
 // valid play status.
-//
-// The game is promoted only when the merge raised some platform's playtime, so
-// a re-sync with unchanged hours keeps a Not Started the user chose (#2051).
 func Acquire(ctx context.Context, db bun.IDB, p AcquireParams) (Result, error) {
 	if p.PlayStatus != nil && !p.PlayStatus.Valid() {
 		return Result{}, fmt.Errorf("invalid play_status %q: %w", *p.PlayStatus, ErrValidation)
+	}
+	if err := p.Status.Validate(); err != nil {
+		return Result{}, err
+	}
+	if p.LegacyPlayStatus != nil && !p.LegacyPlayStatus.Valid() {
+		return Result{}, fmt.Errorf("invalid legacy_play_status: %w", ErrValidation)
 	}
 	p.PersonalNotes = cleanNote(p.PersonalNotes)
 	var res Result
@@ -41,6 +44,17 @@ func Acquire(ctx context.Context, db bun.IDB, p AcquireParams) (Result, error) {
 		res.UserGameID = ugID
 		res.Created = created
 
+		if created && p.Mode != ModeUpsert {
+			if err := applyIndependentStatus(ctx, tx, ugID, p.UserID, p.PlayStatus, p.Status, p.Mode == ModeImport, p.LegacyPlayStatus); err != nil {
+				return err
+			}
+		}
+
+		if p.Mode == ModeCreate {
+			for i := range plats {
+				plats[i].PlaytimeKnown = plats[i].HoursPlayed != nil
+			}
+		}
 		changes, err := mergePlatforms(ctx, tx, ugID, plats)
 		if err != nil {
 			return err
@@ -49,9 +63,6 @@ func Acquire(ctx context.Context, db bun.IDB, p AcquireParams) (Result, error) {
 
 		if err := clearWishlistOnAcquire(ctx, tx, ugID); err != nil {
 			return fmt.Errorf("clear wishlist: %w", err)
-		}
-		if err := promoteIfHoursRose(ctx, tx, ugID, anyHoursIncreased(changes)); err != nil {
-			return fmt.Errorf("promote if played: %w", err)
 		}
 		if len(p.Tags) > 0 {
 			added, err := mergeTags(ctx, tx, ugID, p.UserID, p.Tags)
@@ -94,7 +105,7 @@ func upsertUserGame(ctx context.Context, tx bun.IDB, p AcquireParams) (string, b
 		// DO UPDATE self-assignment is a no-op value-wise but still emits a row, so
 		// RETURNING surfaces the existing id and (xmax = 0) reports created-vs-merged.
 		// play_status NOT NULL DEFAULT 'not_started': COALESCE so a nil pointer
-		// lands on 'not_started' (which the promote-if-played guard keys off).
+		// lands on 'not_started'.
 		createdAt := now
 		if p.CreatedAt != nil {
 			createdAt = p.CreatedAt.UTC()
@@ -138,16 +149,6 @@ func upsertUserGame(ctx context.Context, tx bun.IDB, p AcquireParams) (string, b
 	return id, true, nil
 }
 
-// anyHoursIncreased reports whether the merge raised any platform's playtime.
-func anyHoursIncreased(changes []PlatformChange) bool {
-	for _, ch := range changes {
-		if ch.HoursIncreased {
-			return true
-		}
-	}
-	return false
-}
-
 func mergePlatforms(ctx context.Context, tx bun.IDB, ugID string, ins []PlatformInput) ([]PlatformChange, error) {
 	var changes []PlatformChange
 	for _, in := range ins {
@@ -170,30 +171,26 @@ func mergeOnePlatform(ctx context.Context, tx bun.IDB, ugID string, in PlatformI
 
 	var existingID string
 	var existingOwnership *enum.OwnershipStatus
-	var existingHours *float64
 	err := tx.NewRaw(
-		`SELECT id, ownership_status, hours_played FROM user_game_platforms
+		`SELECT id, ownership_status FROM user_game_platforms
 		 WHERE user_game_id = ? AND platform = ? AND storefront = ?`,
 		ugID, in.Platform, in.Storefront,
-	).Scan(ctx, &existingID, &existingOwnership, &existingHours)
+	).Scan(ctx, &existingID, &existingOwnership)
 
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		ch.Created = true
-		// Bind in.HoursPlayed (*float64) directly so nil → SQL NULL.
-		// Do NOT use the coerced `hours` local here (nil → 0 is wrong for INSERT).
-		// Bind in.AchievementsUnlocked / in.AchievementsTotal (*int) directly so nil → SQL NULL.
 		_, err := tx.NewRaw(
 			`INSERT INTO user_game_platforms
-			 (id, user_game_id, platform, storefront, is_available, hours_played, ownership_status, external_game_id, acquired_date, sync_from_source, achievements_unlocked, achievements_total, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now(), now())
+			 (id, user_game_id, platform, storefront, is_available, hours_played, ownership_status, external_game_id, acquired_date, sync_from_source, achievements_unlocked, achievements_total, last_played_at, activity_after, activity_before, playtime_known, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now(), now())
 			 ON CONFLICT (user_game_id, platform, storefront) DO NOTHING`,
 			uuid.NewString(), ugID, in.Platform, in.Storefront, available, in.HoursPlayed, ownership, in.ExternalGameID, in.AcquiredDate, in.SyncFromSource, in.AchievementsUnlocked, in.AchievementsTotal,
+			in.LastPlayedAt, in.ActivityAfter, in.ActivityBefore, knownPlaytime(in),
 		).Exec(ctx)
 		if err != nil {
 			return ch, fmt.Errorf("insert platform: %w", err)
 		}
-		ch.HoursIncreased = hoursRose(nil, in.HoursPlayed)
 	case err != nil:
 		return ch, fmt.Errorf("select existing platform: %w", err)
 	default:
@@ -210,13 +207,14 @@ func mergeOnePlatform(ctx context.Context, tx bun.IDB, ugID string, in PlatformI
 			ch.NewOwnership = &o
 			finalOwnership = ownership
 		}
-		// UPDATE branch: a nil input or stored value counts as 0, and the
-		// higher one is kept — the UPDATE always writes a concrete value.
-		finalHours := max(hoursOrZero(in.HoursPlayed), hoursOrZero(existingHours))
-		ch.HoursIncreased = hoursRose(existingHours, in.HoursPlayed)
 		_, err := tx.NewRaw(
-			`UPDATE user_game_platforms SET ownership_status = ?, hours_played = ?, external_game_id = COALESCE(?, external_game_id), achievements_unlocked = COALESCE(?, achievements_unlocked), achievements_total = COALESCE(?, achievements_total), updated_at = now() WHERE id = ?`,
-			finalOwnership, finalHours, in.ExternalGameID, in.AchievementsUnlocked, in.AchievementsTotal, existingID,
+			`UPDATE user_game_platforms SET ownership_status = ?, hours_played = greatest(?, hours_played), external_game_id = COALESCE(?, external_game_id), achievements_unlocked = COALESCE(?, achievements_unlocked), achievements_total = COALESCE(?, achievements_total),
+			last_played_at = greatest(?, last_played_at),
+			activity_after = greatest(?, activity_after),
+			activity_before = greatest(?, activity_before),
+			playtime_known = ? OR playtime_known, updated_at = now() WHERE id = ?`,
+			finalOwnership, in.HoursPlayed, in.ExternalGameID, in.AchievementsUnlocked, in.AchievementsTotal,
+			in.LastPlayedAt, in.ActivityAfter, in.ActivityBefore, knownPlaytime(in), existingID,
 		).Exec(ctx)
 		if err != nil {
 			return ch, fmt.Errorf("update platform: %w", err)
@@ -240,8 +238,7 @@ type MoveParams struct {
 }
 
 // AddPlatform verifies ownership, inserts the platform strictly (duplicate →
-// ErrConflict), clears the wishlist flag, and promotes play status when the
-// new Copy has hours above 0, all atomically.
+// ErrConflict) and clears the wishlist flag, all atomically.
 func AddPlatform(ctx context.Context, db *bun.DB, p AddPlatformParams) (Result, error) {
 	var res Result
 	res.UserGameID = p.UserGameID
@@ -253,6 +250,7 @@ func AddPlatform(ctx context.Context, db *bun.DB, p AddPlatformParams) (Result, 
 		if err != nil {
 			return err
 		}
+		plat.PlaytimeKnown = plat.HoursPlayed != nil
 		platID, err := insertPlatformStrict(ctx, tx, p.UserGameID, plat)
 		if err != nil {
 			return err
@@ -261,7 +259,7 @@ func AddPlatform(ctx context.Context, db *bun.DB, p AddPlatformParams) (Result, 
 		if err := clearWishlistOnAcquire(ctx, tx, p.UserGameID); err != nil {
 			return fmt.Errorf("clear wishlist: %w", err)
 		}
-		return promoteIfHoursRose(ctx, tx, p.UserGameID, hoursRose(nil, plat.HoursPlayed))
+		return nil
 	})
 	if err != nil {
 		return Result{}, err
@@ -270,8 +268,8 @@ func AddPlatform(ctx context.Context, db *bun.DB, p AddPlatformParams) (Result, 
 }
 
 // MoveToLibrary asserts the row exists and is_wishlisted, inserts each
-// platform strictly (duplicate → ErrConflict), clears the wishlist flag, and
-// promotes play status when a new Copy has hours above 0, all atomically.
+// platform strictly (duplicate → ErrConflict) and clears the wishlist flag,
+// all atomically.
 func MoveToLibrary(ctx context.Context, db *bun.DB, p MoveParams) (Result, error) {
 	var res Result
 	res.UserGameID = p.UserGameID
@@ -283,17 +281,16 @@ func MoveToLibrary(ctx context.Context, db *bun.DB, p MoveParams) (Result, error
 		if err != nil {
 			return err
 		}
-		played := false
 		for _, plat := range plats {
+			plat.PlaytimeKnown = plat.HoursPlayed != nil
 			if _, err := insertPlatformStrict(ctx, tx, p.UserGameID, plat); err != nil {
 				return err
 			}
-			played = played || hoursRose(nil, plat.HoursPlayed)
 		}
 		if err := clearWishlistOnAcquire(ctx, tx, p.UserGameID); err != nil {
 			return fmt.Errorf("clear wishlist: %w", err)
 		}
-		return promoteIfHoursRose(ctx, tx, p.UserGameID, played)
+		return nil
 	})
 	if err != nil {
 		return Result{}, err
@@ -345,9 +342,10 @@ func insertPlatformStrict(ctx context.Context, tx bun.IDB, ugID string, in Platf
 	id := uuid.NewString()
 	_, err := tx.NewRaw(
 		`INSERT INTO user_game_platforms
-		 (id, user_game_id, platform, storefront, is_available, hours_played, ownership_status, external_game_id, acquired_date, sync_from_source, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, false, now(), now())`,
+		 (id, user_game_id, platform, storefront, is_available, hours_played, ownership_status, external_game_id, acquired_date, sync_from_source, last_played_at, activity_after, activity_before, playtime_known, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, false, ?, ?, ?, ?, now(), now())`,
 		id, ugID, in.Platform, in.Storefront, available, in.HoursPlayed, ownership, in.ExternalGameID, in.AcquiredDate,
+		in.LastPlayedAt, in.ActivityAfter, in.ActivityBefore, knownPlaytime(in),
 	).Exec(ctx)
 	if err != nil {
 		if nexdb.IsUniqueViolation(err) {

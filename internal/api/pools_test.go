@@ -55,13 +55,13 @@ func poolGameCount(t *testing.T, db *bun.DB, userGameID string) int {
 	return int(n)
 }
 
-func TestCompletionRemovesFromPools(t *testing.T) {
+func TestRetirementRemovesFromPools(t *testing.T) {
 	truncateAllTables(t)
 	cfg := testCfg()
 	e := newTestEcho(t, testDB, cfg)
 	userID, token := loginNewUser(t, e, "complete", false)
 
-	t.Run("single update to finished removes from all pools", func(t *testing.T) {
+	t.Run("explicit completion retains all pool memberships", func(t *testing.T) {
 		gameID := insertTestGame(t, testDB, "Done Single")
 		insertTestUserGame(t, testDB, "ug-done-1", userID, int(gameID))
 		insertPool(t, testDB, "pool-a", userID, "Pool A", 0)
@@ -74,12 +74,12 @@ func TestCompletionRemovesFromPools(t *testing.T) {
 			t.Fatalf("setup: expected 2 memberships")
 		}
 
-		rec := sessionRequest(t, e, http.MethodPut, "/api/user-games/ug-done-1", token, map[string]any{"play_status": "completed"})
+		rec := sessionRequest(t, e, http.MethodPut, "/api/user-games/ug-done-1", token, map[string]any{"completion_status": "completed", "completion_type": "completable"})
 		if rec.Code != http.StatusOK {
 			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 		}
-		if got := poolGameCount(t, testDB, "ug-done-1"); got != 0 {
-			t.Fatalf("expected 0 memberships after completion, got %d", got)
+		if got := poolGameCount(t, testDB, "ug-done-1"); got != 2 {
+			t.Fatalf("expected 2 memberships after completion, got %d", got)
 		}
 	})
 
@@ -113,7 +113,7 @@ func TestCompletionRemovesFromPools(t *testing.T) {
 		}
 	})
 
-	t.Run("bulk update to finished removes from pools", func(t *testing.T) {
+	t.Run("bulk update to mastered retains pools", func(t *testing.T) {
 		g1 := insertTestGame(t, testDB, "Bulk Done 1")
 		g2 := insertTestGame(t, testDB, "Bulk Done 2")
 		insertTestUserGame(t, testDB, "ug-bulk-1", userID, int(g1))
@@ -129,8 +129,18 @@ func TestCompletionRemovesFromPools(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 		}
-		if poolGameCount(t, testDB, "ug-bulk-1") != 0 || poolGameCount(t, testDB, "ug-bulk-2") != 0 {
-			t.Fatalf("expected both removed after bulk completion")
+		if poolGameCount(t, testDB, "ug-bulk-1") != 1 || poolGameCount(t, testDB, "ug-bulk-2") != 1 {
+			t.Fatalf("expected both retained after bulk mastery")
+		}
+	})
+	t.Run("explicit retirement removes and subsequent mastery does not restore", func(t *testing.T) {
+		rec := sessionRequest(t, e, http.MethodPut, "/api/user-games/ug-done-1", token, map[string]any{"retired": true})
+		if rec.Code != http.StatusOK || poolGameCount(t, testDB, "ug-done-1") != 0 {
+			t.Fatalf("retirement must remove pools: %d", rec.Code)
+		}
+		rec = sessionRequest(t, e, http.MethodPut, "/api/user-games/ug-done-1", token, map[string]any{"mastery": "expert"})
+		if rec.Code != http.StatusOK || poolGameCount(t, testDB, "ug-done-1") != 0 {
+			t.Fatalf("mastery must not restore pools: %d", rec.Code)
 		}
 	})
 }
@@ -605,8 +615,14 @@ func TestPoolSuggestionView(t *testing.T) {
 	rpgDone := insertTestGameWithGenre(t, testDB, "RPG Done", "Role-playing (RPG)")
 	insertTestUserGame(t, testDB, "ug-rpgdone", userID, int(rpgDone))
 	if _, err := testDB.ExecContext(context.Background(),
-		`UPDATE user_games SET play_status = 'completed' WHERE id = 'ug-rpgdone'`); err != nil {
+		`UPDATE user_games SET play_status = 'completed', completion_type = 'completable', completion_status = 'completed' WHERE id = 'ug-rpgdone'`); err != nil {
 		t.Fatalf("set completed: %v", err)
+	}
+	rpgRetired := insertTestGameWithGenre(t, testDB, "RPG Retired", "Role-playing (RPG)")
+	insertTestUserGame(t, testDB, "ug-rpgretired", userID, int(rpgRetired))
+	if _, err := testDB.ExecContext(context.Background(),
+		`UPDATE user_games SET retired = true WHERE id = 'ug-rpgretired'`); err != nil {
+		t.Fatalf("set retired: %v", err)
 	}
 
 	poolRec := sessionRequest(t, e, http.MethodPost, "/api/pools", token, map[string]any{
@@ -644,8 +660,11 @@ func TestPoolSuggestionView(t *testing.T) {
 	if _, ok := got["ug-shooter"]; ok {
 		t.Fatalf("shooter should not match RPG pool filter")
 	}
-	if _, ok := got["ug-rpgdone"]; ok {
-		t.Fatalf("finished RPG must be excluded from suggestions")
+	if _, ok := got["ug-rpgdone"]; !ok {
+		t.Fatalf("completed RPG should remain eligible for suggestions")
+	}
+	if _, ok := got["ug-rpgretired"]; ok {
+		t.Fatalf("retired RPG must be excluded from suggestions")
 	}
 	if v, ok := got["ug-rpg1"]; !ok || v == nil || *v != "candidate" {
 		t.Fatalf("ug-rpg1 should be a candidate member, got %v", got["ug-rpg1"])
@@ -713,8 +732,14 @@ func TestPoolIDsMatchesListView(t *testing.T) {
 	rpgDone := insertTestGameWithGenre(t, testDB, "RPG Done", "Role-playing (RPG)")
 	insertTestUserGame(t, testDB, "ug-rpgdone", userID, int(rpgDone))
 	if _, err := testDB.ExecContext(context.Background(),
-		`UPDATE user_games SET play_status = 'completed' WHERE id = 'ug-rpgdone'`); err != nil {
+		`UPDATE user_games SET play_status = 'completed', completion_type = 'completable', completion_status = 'completed' WHERE id = 'ug-rpgdone'`); err != nil {
 		t.Fatalf("set completed: %v", err)
+	}
+	rpgRetired := insertTestGameWithGenre(t, testDB, "RPG Retired", "Role-playing (RPG)")
+	insertTestUserGame(t, testDB, "ug-rpgretired", userID, int(rpgRetired))
+	if _, err := testDB.ExecContext(context.Background(),
+		`UPDATE user_games SET retired = true WHERE id = 'ug-rpgretired'`); err != nil {
+		t.Fatalf("set retired: %v", err)
 	}
 
 	t.Run("filter-backed pool", func(t *testing.T) {
@@ -732,8 +757,8 @@ func TestPoolIDsMatchesListView(t *testing.T) {
 		want := listIDsForPool(t, e, pool.ID, token)
 		got := idsForPool(t, e, pool.ID, token)
 
-		// Sanity: the filtered set is the two non-finished RPGs, no shooter/finished.
-		if !want["ug-rpg1"] || !want["ug-rpg2"] || want["ug-shooter"] || want["ug-rpgdone"] {
+		// The completed RPG stays eligible, but the retired one is excluded.
+		if !want["ug-rpg1"] || !want["ug-rpg2"] || want["ug-shooter"] || !want["ug-rpgdone"] || want["ug-rpgretired"] {
 			t.Fatalf("unexpected list set: %v", want)
 		}
 		if len(got) != len(want) {

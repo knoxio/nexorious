@@ -25,11 +25,17 @@ import {
 } from '@/hooks';
 import { useSaveShortcut } from '@/hooks/use-save-shortcut';
 import { commandKey } from '@/lib/command-key';
-import { formatHoursPlayed, toDateInputValue } from '@/lib/game-utils';
+import { formatHoursPlayed, knownCopyHours, toDateInputValue } from '@/lib/game-utils';
 import { storedIgdbPlatformIds } from '@/lib/igdb-platforms';
 import { NOTES_HASH } from '@/lib/notes-hash';
-import { planPlatformChanges, type PlatformDetailState } from './platform-reconcile';
+import {
+  lastPlayedInputValue,
+  planPlatformChanges,
+  type PlatformDetailState,
+} from './platform-reconcile';
 import { PlatformDetailFields } from './platform-detail-fields';
+import { ManualStatusFields } from './manual-status-fields';
+import { statusFormState, statusFormUpdate } from '@/lib/manual-status-form';
 import { PlayStatusSelectItems } from '@/components/status-select-items';
 import { PlayStatus, OwnershipStatus } from '@/types';
 import type { Tag, UserGame } from '@/types';
@@ -47,10 +53,13 @@ export function GameEditForm({ game }: GameEditFormProps) {
 
   // Form state
   const [playStatus, setPlayStatus] = useState<PlayStatus>(game.play_status);
+  const [originalStatus] = useState(() => statusFormState(game));
+  const [statusFields, setStatusFields] = useState(originalStatus);
+  const independentStatus = game.completion_type !== undefined;
   const [personalRating, setPersonalRating] = useState<number | null>(game.personal_rating ?? null);
   const [isLoved, setIsLoved] = useState(game.is_loved);
-  const [platformPlaytimes, setPlatformPlaytimes] = useState<Record<string, number>>(
-    Object.fromEntries(game.platforms.map((p) => [p.id, p.hours_played])),
+  const [platformPlaytimes, setPlatformPlaytimes] = useState<Record<string, number | undefined>>(
+    {},
   );
   const [platformOwnership, setPlatformOwnership] = useState<
     Record<
@@ -71,6 +80,7 @@ export function GameEditForm({ game }: GameEditFormProps) {
       ]),
     ),
   );
+  const [lastPlayedDates, setLastPlayedDates] = useState<Record<string, string>>({});
   const [personalNotes, setPersonalNotes] = useState(game.personal_notes ?? '');
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>(
     game.tags?.map((tag) => tag.id) ?? [],
@@ -125,20 +135,24 @@ export function GameEditForm({ game }: GameEditFormProps) {
     const persisted = game.platforms.find((p) => p.id === s.id);
     const ownership = platformOwnership[s.key];
     return {
-      hoursPlayed: platformPlaytimes[s.key] ?? persisted?.hours_played ?? 0,
+      hoursPlayed: Object.hasOwn(platformPlaytimes, s.key)
+        ? platformPlaytimes[s.key]
+        : knownCopyHours(persisted),
       ownershipStatus:
         ownership?.ownershipStatus ?? persisted?.ownership_status ?? OwnershipStatus.OWNED,
       acquiredDate: ownership?.acquiredDate ?? toDateInputValue(persisted?.acquired_date),
+      lastPlayedDate: independentStatus
+        ? (lastPlayedDates[s.key] ?? lastPlayedInputValue(persisted?.last_played_at))
+        : undefined,
     };
   };
 
   // Total hours = sum of the per-platform playtime across the selected rows, kept
   // live so in-progress edits (and newly-added rows) are reflected.
-  const totalHoursPlayed = useMemo(
-    () => activeSelections.reduce((sum, s) => sum + detailFor(s).hoursPlayed, 0),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activeSelections, platformPlaytimes],
-  );
+  const totalHoursPlayed = activeSelections.reduce((sum, selection) => {
+    const persisted = game.platforms.find((p) => p.id === selection.id);
+    return sum + (platformPlaytimes[selection.key] ?? knownCopyHours(persisted) ?? 0);
+  }, 0);
 
   const allTags = useMemo(() => {
     const byId = new Map<string, Tag>();
@@ -154,7 +168,7 @@ export function GameEditForm({ game }: GameEditFormProps) {
       await updateGame.mutateAsync({
         id: game.id,
         data: {
-          playStatus,
+          ...(independentStatus ? statusFormUpdate(originalStatus, statusFields) : { playStatus }),
           personalRating,
           isLoved,
           personalNotes: personalNotes || undefined,
@@ -165,7 +179,7 @@ export function GameEditForm({ game }: GameEditFormProps) {
       //    the row `key` (present on both persisted and newly-added rows).
       const details: Record<string, PlatformDetailState> = {};
       for (const s of activeSelections) {
-        details[s.key] = detailFor(s);
+        details[s.key] = { ...detailFor(s), hoursPlayed: platformPlaytimes[s.key] };
       }
 
       const { adds, removes, updates } = planPlatformChanges(
@@ -180,9 +194,10 @@ export function GameEditForm({ game }: GameEditFormProps) {
           data: {
             platform: add.platform,
             storefront: add.storefront,
-            hoursPlayed: add.hoursPlayed,
+            ...(add.hoursPlayed !== undefined && { hoursPlayed: add.hoursPlayed }),
             ownershipStatus: add.ownershipStatus,
             acquiredDate: add.acquiredDate,
+            ...(add.lastPlayedAt !== undefined && { lastPlayedAt: add.lastPlayedAt }),
           },
         });
       }
@@ -201,9 +216,10 @@ export function GameEditForm({ game }: GameEditFormProps) {
           data: {
             platform: update.platform,
             storefront: update.storefront,
-            hoursPlayed: update.hoursPlayed,
+            ...(update.hoursPlayed !== undefined && { hoursPlayed: update.hoursPlayed }),
             ownershipStatus: update.ownershipStatus,
             acquiredDate: update.acquiredDate,
+            ...(update.lastPlayedAt !== undefined && { lastPlayedAt: update.lastPlayedAt }),
           },
         });
       }
@@ -267,6 +283,23 @@ export function GameEditForm({ game }: GameEditFormProps) {
         }
       />
 
+      {independentStatus && (
+        <Card>
+          <CardHeader>
+            <h2 className="text-heading-md">{t('engagement.heading')}</h2>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <ManualStatusFields game={game} value={statusFields} onChange={setStatusFields} />
+            {game.legacy_play_status && (
+              <p className="text-body-sm text-muted-foreground">
+                {t('engagement.legacyStatus')}:{' '}
+                {t(`playStatus.${game.legacy_play_status}`, { ns: 'common' })}
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       {/* Status & Rating */}
       <Card>
         <CardHeader>
@@ -274,18 +307,19 @@ export function GameEditForm({ game }: GameEditFormProps) {
         </CardHeader>
         <CardContent className="space-y-6">
           <div className="grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2">
-            {/* Play Status */}
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="play-status">{t('edit.playStatus')}</Label>
-              <Select value={playStatus} onValueChange={(v) => setPlayStatus(v as PlayStatus)}>
-                <SelectTrigger id="play-status">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <PlayStatusSelectItems />
-                </SelectContent>
-              </Select>
-            </div>
+            {!independentStatus && (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="play-status">{t('edit.playStatus')}</Label>
+                <Select value={playStatus} onValueChange={(v) => setPlayStatus(v as PlayStatus)}>
+                  <SelectTrigger id="play-status">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <PlayStatusSelectItems />
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
 
             {/* Personal Rating */}
             <div className="flex flex-col gap-2">
@@ -384,6 +418,13 @@ export function GameEditForm({ game }: GameEditFormProps) {
                         value={detail}
                         hoursSynced={isHoursSynced(s.storefront)}
                         onChange={(next) => {
+                          const lastPlayedDate = next.lastPlayedDate;
+                          if (
+                            lastPlayedDate !== undefined &&
+                            lastPlayedDate !== detail.lastPlayedDate
+                          ) {
+                            setLastPlayedDates((prev) => ({ ...prev, [s.key]: lastPlayedDate }));
+                          }
                           setPlatformOwnership((prev) => ({
                             ...prev,
                             [s.key]: {
@@ -391,10 +432,12 @@ export function GameEditForm({ game }: GameEditFormProps) {
                               acquiredDate: next.acquiredDate,
                             },
                           }));
-                          setPlatformPlaytimes((prev) => ({
-                            ...prev,
-                            [s.key]: next.hoursPlayed,
-                          }));
+                          if (next.hoursPlayed !== detail.hoursPlayed) {
+                            setPlatformPlaytimes((prev) => ({
+                              ...prev,
+                              [s.key]: next.hoursPlayed,
+                            }));
+                          }
                         }}
                       />
                     );

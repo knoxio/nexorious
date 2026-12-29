@@ -15,8 +15,10 @@ import (
 
 	"github.com/drzero42/nexorious/internal/db/models"
 	"github.com/drzero42/nexorious/internal/enum"
+	"github.com/drzero42/nexorious/internal/importer"
 	"github.com/drzero42/nexorious/internal/joblifecycle"
 	"github.com/drzero42/nexorious/internal/notify"
+	"github.com/drzero42/nexorious/internal/usergame"
 	"github.com/drzero42/nexorious/internal/worker/tasks"
 )
 
@@ -106,8 +108,8 @@ func TestExportJSON_Task(t *testing.T) {
 	if payload["format"] != "nexorious-library" {
 		t.Errorf("format = %v, want nexorious-library", payload["format"])
 	}
-	if payload["version"] != "2.1" {
-		t.Errorf("version = %v, want 2.1", payload["version"])
+	if payload["version"] != "2.2" {
+		t.Errorf("version = %v, want 2.2", payload["version"])
 	}
 	if payload["exported_at"] == nil || payload["exported_at"] == "" {
 		t.Errorf("exported_at should be set, got %v", payload["exported_at"])
@@ -163,15 +165,26 @@ func TestExportCSV_Task(t *testing.T) {
 	// Insert a user_game.
 	rating := int32(7)
 	status := enum.PlayStatusInProgress
+	legacy := enum.PlayStatusDropped
+	mastery := enum.MasteryExpert
+	completedAt := time.Date(2024, 9, 10, 11, 12, 13, 456789000, time.UTC)
+	retiredAt := time.Date(2025, 1, 2, 3, 4, 5, 123456000, time.UTC)
 	ug := &models.UserGame{
-		ID:             uuid.NewString(),
-		UserID:         userID,
-		GameID:         43000,
-		PlayStatus:     &status,
-		PersonalRating: &rating,
-		IsLoved:        false,
-		CreatedAt:      time.Now().UTC(),
-		UpdatedAt:      time.Now().UTC(),
+		ID:               uuid.NewString(),
+		UserID:           userID,
+		GameID:           43000,
+		PlayStatus:       &status,
+		CompletionType:   enum.CompletionTypeOpenEnded,
+		CompletionStatus: enum.CompletionStatusCompleted,
+		CompletedAt:      &completedAt,
+		Mastery:          &mastery,
+		Retired:          true,
+		RetiredAt:        &retiredAt,
+		LegacyPlayStatus: &legacy,
+		PersonalRating:   &rating,
+		IsLoved:          false,
+		CreatedAt:        time.Now().UTC(),
+		UpdatedAt:        time.Now().UTC(),
 	}
 	if _, err := testDB.NewInsert().Model(ug).Exec(ctx); err != nil {
 		t.Fatalf("insert user_game: %v", err)
@@ -224,6 +237,10 @@ func TestExportCSV_Task(t *testing.T) {
 		"title", "igdb_id", "play_status", "personal_rating", "is_loved",
 		"hours_played", "personal_notes", "platforms", "tags",
 		"created_at", "updated_at",
+		"completion_type", "completion_status", "completed_at", "mastery", "retired", "retired_at", "legacy_play_status",
+	}
+	if len(records[0]) != len(wantHeaders) {
+		t.Fatalf("CSV header length = %d, want %d", len(records[0]), len(wantHeaders))
 	}
 	for i, h := range wantHeaders {
 		if i >= len(records[0]) {
@@ -251,6 +268,32 @@ func TestExportCSV_Task(t *testing.T) {
 	}
 	if row[4] != "false" {
 		t.Errorf("is_loved = %q, want 'false'", row[4])
+	}
+	imported, _, err := importer.ParseCSV(data, "", "")
+	if err != nil || len(imported) != 1 {
+		t.Fatalf("re-import native CSV: %v, %d games", err, len(imported))
+	}
+	destination := uuid.NewString()
+	insertTestUser(t, testDB, destination)
+	params, err := importer.AcquireParams(ctx, testDB, destination, game.ID, imported[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := usergame.Acquire(ctx, testDB, params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var restored models.UserGame
+	if err := testDB.NewSelect().Model(&restored).Where("id = ?", result.UserGameID).Scan(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if restored.CompletionType != ug.CompletionType || restored.CompletionStatus != ug.CompletionStatus ||
+		restored.CompletedAt == nil || !restored.CompletedAt.Equal(completedAt) ||
+		restored.Mastery == nil || *restored.Mastery != mastery ||
+		!restored.Retired || restored.RetiredAt == nil || !restored.RetiredAt.Equal(retiredAt) ||
+		restored.LegacyPlayStatus == nil || *restored.LegacyPlayStatus != legacy ||
+		restored.PlayStatus == nil || *restored.PlayStatus != status {
+		t.Fatalf("native CSV round trip lost status: %+v", restored)
 	}
 }
 
@@ -469,8 +512,8 @@ func TestBuildJSONDoc_ScalarFieldsAndVersion(t *testing.T) {
 	}
 	doc := tasks.BuildJSONDocForTest(ugs, nil)
 
-	if doc.Version != "2.1" {
-		t.Errorf("version = %q, want 2.1", doc.Version)
+	if doc.Version != "2.2" {
+		t.Errorf("version = %q, want 2.2", doc.Version)
 	}
 	if len(doc.Games) != 1 {
 		t.Fatalf("games = %d, want 1", len(doc.Games))

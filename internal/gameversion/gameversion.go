@@ -21,6 +21,7 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/drzero42/nexorious/internal/activity"
 	"github.com/drzero42/nexorious/internal/enum"
 	"github.com/drzero42/nexorious/internal/filter"
 )
@@ -87,14 +88,19 @@ type Platform struct {
 
 // Entry is one of the user's games in the library, as a game's page lists it.
 type Entry struct {
-	UserGameID  string          `json:"user_game_id"`
-	IgdbID      int32           `json:"igdb_id"`
-	Title       string          `json:"title"`
-	CoverArtURL *string         `json:"cover_art_url"`
-	ReleaseDate *string         `json:"release_date"`
-	GameType    *int16          `json:"game_type"`
-	PlayStatus  enum.PlayStatus `json:"play_status"`
-	Platforms   []Platform      `json:"platforms"`
+	UserGameID       string                `json:"user_game_id"`
+	IgdbID           int32                 `json:"igdb_id"`
+	Title            string                `json:"title"`
+	CoverArtURL      *string               `json:"cover_art_url"`
+	ReleaseDate      *string               `json:"release_date"`
+	GameType         *int16                `json:"game_type"`
+	PlayStatus       enum.PlayStatus       `json:"play_status"`
+	Engagement       enum.Engagement       `json:"engagement"`
+	CompletionType   enum.CompletionType   `json:"completion_type"`
+	CompletionStatus enum.CompletionStatus `json:"completion_status"`
+	Mastery          *enum.Mastery         `json:"mastery"`
+	Retired          bool                  `json:"retired"`
+	Platforms        []Platform            `json:"platforms"`
 }
 
 // RemakeOf is the game a remake or remaster remakes: the user's versions of
@@ -129,21 +135,27 @@ type gameRow struct {
 
 // entryRow is one of the user's games in an Entry list.
 type entryRow struct {
-	UserGameID  string     `bun:"user_game_id"`
-	PlayStatus  string     `bun:"play_status"`
-	GameID      int32      `bun:"game_id"`
-	Title       string     `bun:"title"`
-	CoverArtURL *string    `bun:"cover_art_url"`
-	ReleaseDate *time.Time `bun:"release_date"`
-	GameType    *int16     `bun:"igdb_game_type"`
-	Platforms   []string   `bun:"platforms,array"`
-	Storefronts []string   `bun:"storefronts,array"`
+	UserGameID       string                `bun:"user_game_id"`
+	PlayStatus       string                `bun:"play_status"`
+	Engagement       enum.Engagement       `bun:"engagement"`
+	CompletionType   enum.CompletionType   `bun:"completion_type"`
+	CompletionStatus enum.CompletionStatus `bun:"completion_status"`
+	Mastery          *enum.Mastery         `bun:"mastery"`
+	Retired          bool                  `bun:"retired"`
+	GameID           int32                 `bun:"game_id"`
+	Title            string                `bun:"title"`
+	CoverArtURL      *string               `bun:"cover_art_url"`
+	ReleaseDate      *time.Time            `bun:"release_date"`
+	GameType         *int16                `bun:"igdb_game_type"`
+	Platforms        []string              `bun:"platforms,array"`
+	Storefronts      []string              `bun:"storefronts,array"`
 }
 
 // ForUserGame returns what the page of userID's user game userGameID shows
 // about its versions. Only games in the library are listed, not the wishlist.
 // It returns sql.ErrNoRows when the user has no such user game.
 func ForUserGame(ctx context.Context, db bun.IDB, userID, userGameID string) (Related, error) {
+	asOf := time.Now().UTC()
 	var g gameRow
 	if err := db.NewRaw(
 		`SELECT g.id, `+originalOf("g")+` AS original, g.igdb_game_type, g.igdb_remake_of_game_id,
@@ -156,11 +168,11 @@ func ForUserGame(ctx context.Context, db bun.IDB, userID, userGameID string) (Re
 
 	var out Related
 	var err error
-	if out.OtherVersions, err = entries(ctx, db, userID,
+	if out.OtherVersions, err = entries(ctx, db, userID, asOf,
 		originalOf("g")+` = ? AND g.id <> ?`, g.Original, g.ID); err != nil {
 		return Related{}, fmt.Errorf("load versions of game %d: %w", g.ID, err)
 	}
-	if out.Remakes, err = entries(ctx, db, userID,
+	if out.Remakes, err = entries(ctx, db, userID, asOf,
 		`g.igdb_game_type IN (?) AND g.igdb_remake_of_game_id = ? AND g.id <> ?`,
 		bun.List(enum.RemakeGameTypes), g.Original, g.ID); err != nil {
 		return Related{}, fmt.Errorf("load remakes of game %d: %w", g.ID, err)
@@ -178,7 +190,7 @@ func ForUserGame(ctx context.Context, db bun.IDB, userID, userGameID string) (Re
 	}
 	if remade != nil {
 		// The parent itself may be a version, so it matches by its own id too.
-		if ro.Versions, err = entries(ctx, db, userID, `(`+originalOf("g")+` = ? OR g.id = ?)`, *remade, *remade); err != nil {
+		if ro.Versions, err = entries(ctx, db, userID, asOf, `(`+originalOf("g")+` = ? OR g.id = ?)`, *remade, *remade); err != nil {
 			return Related{}, fmt.Errorf("load what game %d remakes: %w", g.ID, err)
 		}
 	}
@@ -191,10 +203,12 @@ func ForUserGame(ctx context.Context, db bun.IDB, userID, userGameID string) (Re
 
 // entries lists userID's games in the library whose games row g matches
 // where, oldest release first.
-func entries(ctx context.Context, db bun.IDB, userID, where string, args ...any) ([]Entry, error) {
+func entries(ctx context.Context, db bun.IDB, userID string, asOf time.Time, where string, args ...any) ([]Entry, error) {
 	var rows []entryRow
 	if err := db.NewRaw(
-		`SELECT ug.id AS user_game_id, ug.play_status, g.id AS game_id, g.title, g.cover_art_url,
+		`SELECT ug.id AS user_game_id, ug.play_status,
+		        `+activity.EngagementSQL+` AS engagement, ug.completion_type, ug.completion_status, ug.mastery, ug.retired,
+		        g.id AS game_id, g.title, g.cover_art_url,
 		        g.release_date, g.igdb_game_type,
 		        ARRAY(SELECT ugp.platform FROM user_game_platforms ugp
 		              WHERE ugp.user_game_id = ug.id ORDER BY ugp.platform, ugp.storefront NULLS LAST, ugp.id) AS platforms,
@@ -203,7 +217,7 @@ func entries(ctx context.Context, db bun.IDB, userID, where string, args ...any)
 		 FROM user_games ug JOIN games g ON g.id = ug.game_id
 		 WHERE ug.user_id = ? AND NOT ug.is_wishlisted AND `+where+`
 		 ORDER BY g.release_date NULLS LAST, g.title, g.id`,
-		append([]any{userID}, args...)...,
+		append([]any{asOf, userID}, args...)...,
 	).Scan(ctx, &rows); err != nil {
 		return nil, err
 	}
@@ -212,7 +226,9 @@ func entries(ctx context.Context, db bun.IDB, userID, where string, args ...any)
 		e := Entry{
 			UserGameID: r.UserGameID, IgdbID: r.GameID, Title: r.Title, CoverArtURL: r.CoverArtURL,
 			ReleaseDate: isoDate(r.ReleaseDate), GameType: r.GameType,
-			PlayStatus: enum.PlayStatus(r.PlayStatus), Platforms: make([]Platform, len(r.Platforms)),
+			PlayStatus: enum.PlayStatus(r.PlayStatus), Engagement: r.Engagement, CompletionType: r.CompletionType,
+			CompletionStatus: r.CompletionStatus, Mastery: r.Mastery, Retired: r.Retired,
+			Platforms: make([]Platform, len(r.Platforms)),
 		}
 		for i, p := range r.Platforms {
 			e.Platforms[i] = Platform{Platform: p}

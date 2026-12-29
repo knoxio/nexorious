@@ -338,8 +338,8 @@ func TestSettings_DashboardSections(t *testing.T) {
 	wantSaved(t, `[]`)
 
 	// Every section, in an order of the user's own; hidden defaults to false.
-	patch(t, `{"dashboard_sections":[{"section":"loved","hidden":true},{"section":"figures"},{"section":"currently_playing"},{"section":"status_breakdown"},{"section":"almost_there"},{"section":"achievements_complete"},{"section":"top_genres"},{"section":"personal_stats"}]}`, http.StatusOK)
-	wantSaved(t, `[{"section":"loved","hidden":true},{"section":"figures","hidden":false},{"section":"currently_playing","hidden":false},{"section":"status_breakdown","hidden":false},{"section":"almost_there","hidden":false},{"section":"achievements_complete","hidden":false},{"section":"top_genres","hidden":false},{"section":"personal_stats","hidden":false}]`)
+	patch(t, `{"dashboard_sections":[{"section":"loved","hidden":true},{"section":"figures"},{"section":"currently_playing"},{"section":"status_breakdown"},{"section":"almost_there"},{"section":"achievements_complete"},{"section":"top_genres"},{"section":"personal_stats"},{"section":"discovery"}]}`, http.StatusOK)
+	wantSaved(t, `[{"section":"loved","hidden":true},{"section":"figures","hidden":false},{"section":"currently_playing","hidden":false},{"section":"status_breakdown","hidden":false},{"section":"almost_there","hidden":false},{"section":"achievements_complete","hidden":false},{"section":"top_genres","hidden":false},{"section":"personal_stats","hidden":false},{"section":"discovery","hidden":false}]`)
 
 	// A PATCH replaces the list, which need not name every section.
 	const saved = `[{"section":"loved","hidden":false},{"section":"figures","hidden":true}]`

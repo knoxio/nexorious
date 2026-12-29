@@ -18,6 +18,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/drzero42/nexorious/internal/db/models"
+	"github.com/drzero42/nexorious/internal/enum"
 	"github.com/drzero42/nexorious/internal/importer"
 	"github.com/drzero42/nexorious/internal/jobfailure"
 	"github.com/drzero42/nexorious/internal/joblifecycle"
@@ -272,11 +273,17 @@ func buildJSONDoc(ugs []models.UserGame, pools []importer.ExportPool) importer.E
 		platforms := make([]importer.ExportPlatform, 0, len(ug.Platforms))
 		for _, p := range ug.Platforms {
 			pj := importer.ExportPlatform{
-				Platform:        p.Platform,
-				Storefront:      p.Storefront,
-				OwnershipStatus: p.OwnershipStatus,
-				HoursPlayed:     p.HoursPlayed,
-				IsAvailable:     p.IsAvailable,
+				Platform:             p.Platform,
+				Storefront:           p.Storefront,
+				OwnershipStatus:      p.OwnershipStatus,
+				HoursPlayed:          p.HoursPlayed,
+				PlaytimeKnown:        p.PlaytimeKnown,
+				LastPlayedAt:         p.LastPlayedAt,
+				ActivityAfter:        p.ActivityAfter,
+				ActivityBefore:       p.ActivityBefore,
+				AchievementsUnlocked: p.AchievementsUnlocked,
+				AchievementsTotal:    p.AchievementsTotal,
+				IsAvailable:          p.IsAvailable,
 			}
 			if p.AcquiredDate != nil {
 				d := p.AcquiredDate.Format("2006-01-02")
@@ -298,10 +305,21 @@ func buildJSONDoc(ugs []models.UserGame, pools []importer.ExportPool) importer.E
 			title = ug.Game.Title
 		}
 
+		completionType := ug.CompletionType
+		if completionType == "" {
+			completionType = enum.CompletionTypeUnclassified
+		}
+		completionStatus := ug.CompletionStatus
+		if completionStatus == "" {
+			completionStatus = enum.CompletionStatusUnknown
+		}
 		games = append(games, importer.ExportGame{
 			IGDBID:         ug.GameID,
 			Title:          title,
 			PlayStatus:     ug.PlayStatus,
+			CompletionType: &completionType, CompletionStatus: &completionStatus,
+			CompletedAt: ug.CompletedAt, Mastery: ug.Mastery, Retired: &ug.Retired,
+			RetiredAt: ug.RetiredAt, LegacyPlayStatus: ug.LegacyPlayStatus,
 			PersonalRating: ug.PersonalRating,
 			IsLoved:        ug.IsLoved,
 			IsWishlisted:   ug.IsWishlisted,
@@ -322,6 +340,7 @@ var csvHeaders = []string{
 	"title", "igdb_id", "play_status", "personal_rating", "is_loved",
 	"hours_played", "personal_notes", "platforms", "tags",
 	"created_at", "updated_at",
+	"completion_type", "completion_status", "completed_at", "mastery", "retired", "retired_at", "legacy_play_status",
 }
 
 func writeCSVExport(outPath string, ugs []models.UserGame) (err error) {
@@ -413,5 +432,26 @@ func buildCSVRow(ug models.UserGame) []string {
 		strings.Join(tagNames, ";"),
 		ug.CreatedAt.UTC().Format(time.RFC3339),
 		ug.UpdatedAt.UTC().Format(time.RFC3339),
+		string(ug.CompletionType),
+		string(ug.CompletionStatus),
+		csvStatusDate(ug.CompletedAt),
+		csvStatusValue(ug.Mastery),
+		strconv.FormatBool(ug.Retired),
+		csvStatusDate(ug.RetiredAt),
+		csvStatusValue(ug.LegacyPlayStatus),
 	}
+}
+
+func csvStatusDate(date *time.Time) string {
+	if date == nil {
+		return ""
+	}
+	return date.UTC().Format(time.RFC3339Nano)
+}
+
+func csvStatusValue[T ~string](value *T) string {
+	if value == nil {
+		return ""
+	}
+	return string(*value)
 }
