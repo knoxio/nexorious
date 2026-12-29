@@ -11,7 +11,7 @@ import { useChangeUserGameCopies } from '@/hooks/use-games';
 import { useHoursSynced } from '@/hooks/use-hours-synced';
 import { useAllPlatforms } from '@/hooks/use-platforms';
 import { useStatusLabels } from '@/hooks/use-status-labels';
-import { formatPlatformLabel, toDateInputValue } from '@/lib/game-utils';
+import { formatPlatformLabel, knownCopyHours, toDateInputValue } from '@/lib/game-utils';
 import { splitByIgdb, storedIgdbPlatformIds } from '@/lib/igdb-platforms';
 import { OWNERSHIP_STATUSES } from '@/lib/play-status';
 import { OwnershipStatus, type Storefront, type UserGame, type UserGamePlatform } from '@/types';
@@ -235,7 +235,7 @@ export function HoursStep(props: StepProps) {
         <StepInput
           {...header}
           type="number"
-          value={String(copy.hours_played)}
+          value={String(knownCopyHours(copy) ?? '')}
           onSubmit={(hours) => setOnCopy(copy, { hoursPlayed: Number(hours) })}
         />
       )}

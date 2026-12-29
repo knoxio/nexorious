@@ -492,7 +492,7 @@ export async function addPlatformToUserGame(
     platform: data.platform,
     storefront: data.storefront,
     is_available: data.isAvailable ?? true,
-    hours_played: data.hoursPlayed ?? 0,
+    hours_played: data.hoursPlayed,
     ownership_status: data.ownershipStatus,
     acquired_date: data.acquiredDate,
     last_played_at: data.lastPlayedAt,

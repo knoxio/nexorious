@@ -199,7 +199,7 @@ export interface UserGamePlatform {
   /** A search on the store, sent only when store_url is absent (#2009). */
   store_search_url?: string;
   is_available: boolean;
-  hours_played: number;
+  hours_played: number | null;
   playtime_known?: boolean;
   last_played_at?: string | null;
   achievements_unlocked?: number | null;

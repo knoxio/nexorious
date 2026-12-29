@@ -10,7 +10,6 @@ export type CopyDetails = Record<string, PlatformDetail>;
 export const DEFAULT_COPY_DETAIL: PlatformDetail = {
   ownershipStatus: OwnershipStatus.OWNED,
   acquiredDate: '',
-  hoursPlayed: 0,
 };
 
 /** The selected Copies with their details, as the API takes them. */
@@ -25,7 +24,7 @@ export function copiesToSave(
       storefront: s.storefront,
       ownershipStatus: detail.ownershipStatus,
       acquiredDate: detail.acquiredDate || undefined,
-      hoursPlayed: detail.hoursPlayed || undefined,
+      hoursPlayed: detail.hoursPlayed,
     };
   });
 }

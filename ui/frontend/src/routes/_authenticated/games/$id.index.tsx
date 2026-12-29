@@ -273,10 +273,10 @@ export function GameDetailPage() {
             </dt>
             <dd className="font-medium tabular-nums">{formatHoursPlayed(game.hours_played)}</dd>
             {/* Playtime breakdown by storefront */}
-            {game.platforms.some((p) => p.hours_played > 0) && (
+            {game.platforms.some((p) => (p.hours_played ?? 0) > 0) && (
               <dd className="mt-2 basis-full space-y-1 text-caption text-muted-foreground">
                 {game.platforms
-                  .filter((p) => p.hours_played > 0)
+                  .filter((p) => (p.hours_played ?? 0) > 0)
                   .map((p) => (
                     <div key={p.id} className="flex justify-between gap-4">
                       <span>{formatPlatformLabel(p)}</span>

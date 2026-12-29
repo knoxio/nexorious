@@ -74,7 +74,7 @@ export function copy(id: string, on: string, storefront: string | null, override
     platform_details,
     storefront_details: platform_details?.storefronts.find((s) => s.name === storefront),
     is_available: true,
-    hours_played: 0,
+    hours_played: 0 as number | null,
     ownership_status: 'owned',
     acquired_date: null as string | null,
     ...overrides,
@@ -186,7 +186,11 @@ export function serve(initial: Game[]) {
       const { platform, storefront, ...rest } = (await request.json()) as Copy;
       const game = find(params.id)!;
       const id = `c${game.platforms.length + 1}`;
-      const added = copy(id, platform, storefront ?? null, rest);
+      const added = copy(id, platform, storefront ?? null, {
+        ...rest,
+        hours_played: rest.hours_played ?? null,
+        playtime_known: rest.hours_played != null,
+      });
       game.platforms = [...game.platforms, added];
       return HttpResponse.json(added, { status: 201 });
     }),

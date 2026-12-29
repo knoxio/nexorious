@@ -25,7 +25,7 @@ import {
 } from '@/hooks';
 import { useSaveShortcut } from '@/hooks/use-save-shortcut';
 import { commandKey } from '@/lib/command-key';
-import { formatHoursPlayed, toDateInputValue } from '@/lib/game-utils';
+import { formatHoursPlayed, knownCopyHours, toDateInputValue } from '@/lib/game-utils';
 import { storedIgdbPlatformIds } from '@/lib/igdb-platforms';
 import { NOTES_HASH } from '@/lib/notes-hash';
 import {
@@ -58,8 +58,8 @@ export function GameEditForm({ game }: GameEditFormProps) {
   const independentStatus = game.completion_type !== undefined;
   const [personalRating, setPersonalRating] = useState<number | null>(game.personal_rating ?? null);
   const [isLoved, setIsLoved] = useState(game.is_loved);
-  const [platformPlaytimes, setPlatformPlaytimes] = useState<Record<string, number>>(
-    Object.fromEntries(game.platforms.map((p) => [p.id, p.hours_played])),
+  const [platformPlaytimes, setPlatformPlaytimes] = useState<Record<string, number | undefined>>(
+    {},
   );
   const [platformOwnership, setPlatformOwnership] = useState<
     Record<
@@ -135,7 +135,9 @@ export function GameEditForm({ game }: GameEditFormProps) {
     const persisted = game.platforms.find((p) => p.id === s.id);
     const ownership = platformOwnership[s.key];
     return {
-      hoursPlayed: platformPlaytimes[s.key] ?? persisted?.hours_played ?? 0,
+      hoursPlayed: Object.hasOwn(platformPlaytimes, s.key)
+        ? platformPlaytimes[s.key]
+        : knownCopyHours(persisted),
       ownershipStatus:
         ownership?.ownershipStatus ?? persisted?.ownership_status ?? OwnershipStatus.OWNED,
       acquiredDate: ownership?.acquiredDate ?? toDateInputValue(persisted?.acquired_date),
@@ -147,11 +149,10 @@ export function GameEditForm({ game }: GameEditFormProps) {
 
   // Total hours = sum of the per-platform playtime across the selected rows, kept
   // live so in-progress edits (and newly-added rows) are reflected.
-  const totalHoursPlayed = useMemo(
-    () => activeSelections.reduce((sum, s) => sum + detailFor(s).hoursPlayed, 0),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activeSelections, platformPlaytimes],
-  );
+  const totalHoursPlayed = activeSelections.reduce((sum, selection) => {
+    const persisted = game.platforms.find((p) => p.id === selection.id);
+    return sum + (platformPlaytimes[selection.key] ?? knownCopyHours(persisted) ?? 0);
+  }, 0);
 
   const allTags = useMemo(() => {
     const byId = new Map<string, Tag>();
@@ -178,7 +179,7 @@ export function GameEditForm({ game }: GameEditFormProps) {
       //    the row `key` (present on both persisted and newly-added rows).
       const details: Record<string, PlatformDetailState> = {};
       for (const s of activeSelections) {
-        details[s.key] = detailFor(s);
+        details[s.key] = { ...detailFor(s), hoursPlayed: platformPlaytimes[s.key] };
       }
 
       const { adds, removes, updates } = planPlatformChanges(
@@ -193,7 +194,7 @@ export function GameEditForm({ game }: GameEditFormProps) {
           data: {
             platform: add.platform,
             storefront: add.storefront,
-            hoursPlayed: add.hoursPlayed,
+            ...(add.hoursPlayed !== undefined && { hoursPlayed: add.hoursPlayed }),
             ownershipStatus: add.ownershipStatus,
             acquiredDate: add.acquiredDate,
             ...(add.lastPlayedAt !== undefined && { lastPlayedAt: add.lastPlayedAt }),
@@ -215,7 +216,7 @@ export function GameEditForm({ game }: GameEditFormProps) {
           data: {
             platform: update.platform,
             storefront: update.storefront,
-            hoursPlayed: update.hoursPlayed,
+            ...(update.hoursPlayed !== undefined && { hoursPlayed: update.hoursPlayed }),
             ownershipStatus: update.ownershipStatus,
             acquiredDate: update.acquiredDate,
             ...(update.lastPlayedAt !== undefined && { lastPlayedAt: update.lastPlayedAt }),
@@ -431,10 +432,12 @@ export function GameEditForm({ game }: GameEditFormProps) {
                               acquiredDate: next.acquiredDate,
                             },
                           }));
-                          setPlatformPlaytimes((prev) => ({
-                            ...prev,
-                            [s.key]: next.hoursPlayed,
-                          }));
+                          if (next.hoursPlayed !== detail.hoursPlayed) {
+                            setPlatformPlaytimes((prev) => ({
+                              ...prev,
+                              [s.key]: next.hoursPlayed,
+                            }));
+                          }
                         }}
                       />
                     );

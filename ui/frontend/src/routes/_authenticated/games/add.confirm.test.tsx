@@ -92,13 +92,14 @@ describe('Add Game', () => {
     await user.click(await screen.findByRole('checkbox', { name: 'PC (Windows)' }));
     await user.click(screen.getByRole('checkbox', { name: 'Xbox Series X/S' }));
     await user.click(screen.getByRole('button', { name: /Ownership & playtime/ }));
+    fireEvent.change(screen.getAllByLabelText('Hours')[0], { target: { value: '0' } });
     fireEvent.change(screen.getAllByLabelText('Hours')[1], { target: { value: '12' } });
     await user.click(screen.getByRole('button', { name: 'Add to Library' }));
 
     await waitFor(() => expect(created).toHaveLength(1));
     expect(created[0]).toMatchObject({
       platforms: [
-        { platform: 'pc-windows', storefront: 'steam' },
+        { platform: 'pc-windows', storefront: 'steam', hours_played: 0 },
         { platform: 'xbox-series', hours_played: 12 },
       ],
     });

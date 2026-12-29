@@ -211,7 +211,8 @@ describe('adding a platform', () => {
           platform: 'pc-windows',
           storefront: 'gog',
           ownership_status: 'owned',
-          hours_played: 0,
+          hours_played: null,
+          playtime_known: false,
           acquired_date: null,
         }),
       ]),
@@ -343,6 +344,23 @@ describe('changing a Copy', () => {
       expect(state.games[0].platforms).toEqual([{ ...steam(), hours_played: 20.25 }]),
     );
     await waitFor(() => expect(screen.getByRole('link', { name: 'Hades' })).toHaveFocus());
+  });
+
+  it('does not prefill an unknown copy with zero, but accepts zero explicitly', async () => {
+    const state = serve([
+      userGame('g1', 'Hades', {
+        platforms: [copy('c1', 'pc-windows', 'steam', { hours_played: 0, playtime_known: false })],
+      }),
+    ]);
+    renderApp('/games');
+    await openOn('Hades');
+    await user.click(await option('Set hours played…'));
+    const hours = await input('Set hours played');
+    expect(hours).toHaveValue(null);
+    await user.keyboard('{Enter}');
+    expect(state.writes).toEqual([]);
+    await user.type(hours, '0{Enter}');
+    await waitFor(() => expect(state.writes).toEqual(['PUT /api/user-games/g1/platforms/c1']));
   });
 
   it('offers only the Copies whose hours are not synced', async () => {

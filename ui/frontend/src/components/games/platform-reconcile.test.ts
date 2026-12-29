@@ -18,6 +18,7 @@ const orig = (
   storefront,
   is_available: true,
   hours_played: 0,
+  playtime_known: true,
   ownership_status: OwnershipStatus.OWNED,
   created_at: '2024-01-01T00:00:00Z',
   ...extra,
@@ -48,6 +49,52 @@ describe('planPlatformChanges', () => {
     expect(played.updates[0].lastPlayedAt).toBe(new Date('2024-03-02T14:00').toISOString());
   });
 
+  it.each([null, 0])(
+    'preserves unknown hours %s across unrelated changes and distinguishes an explicit zero',
+    (hours) => {
+      const original = [
+        orig('copy', 'pc', 'steam', {
+          hours_played: hours,
+          playtime_known: false,
+          acquired_date: '2024-01-15T00:00:00Z',
+        }),
+      ];
+      const selections = [{ key: 'copy', id: 'copy', platform: 'pc', storefront: 'steam' }];
+      const unchanged = planPlatformChanges(original, selections, {
+        copy: { ownershipStatus: OwnershipStatus.OWNED, acquiredDate: '2024-01-15' },
+      });
+      expect(unchanged.updates).toEqual([]);
+      const ownership = planPlatformChanges(original, selections, {
+        copy: { ownershipStatus: OwnershipStatus.BORROWED, acquiredDate: '2024-01-15' },
+      });
+      expect(ownership.updates).toEqual([
+        {
+          id: 'copy',
+          platform: 'pc',
+          storefront: 'steam',
+          ownershipStatus: OwnershipStatus.BORROWED,
+          acquiredDate: '2024-01-15',
+        },
+      ]);
+      const explicitlyUnplayed = planPlatformChanges(original, selections, {
+        copy: {
+          hoursPlayed: 0,
+          ownershipStatus: OwnershipStatus.OWNED,
+          acquiredDate: '2024-01-15',
+        },
+      });
+      expect(explicitlyUnplayed.updates).toEqual([expect.objectContaining({ hoursPlayed: 0 })]);
+    },
+  );
+
+  it('retains a new copy’s explicitly entered zero instead of treating it as omitted', () => {
+    const selections = [{ key: 'new', platform: 'pc' }];
+    const result = planPlatformChanges([], selections, {
+      new: { hoursPlayed: 0, ownershipStatus: OwnershipStatus.OWNED, acquiredDate: '' },
+    });
+    expect(result.adds).toEqual([expect.objectContaining({ hoursPlayed: 0 })]);
+  });
+
   it('emits an update carrying the new storefront when it changes (#847)', () => {
     const original = [
       orig('ugp-1', 'pc', 'steam', { hours_played: 10, acquired_date: '2024-01-15' }),
@@ -66,7 +113,6 @@ describe('planPlatformChanges', () => {
         id: 'ugp-1',
         platform: 'pc',
         storefront: 'epic-games-store',
-        hoursPlayed: 10,
         ownershipStatus: OwnershipStatus.OWNED,
         acquiredDate: '2024-01-15',
       },
@@ -113,7 +159,6 @@ describe('planPlatformChanges', () => {
       {
         platform: 'ps5',
         storefront: 'playstation-store',
-        hoursPlayed: 0,
         ownershipStatus: OwnershipStatus.OWNED,
         acquiredDate: undefined,
       },
@@ -146,7 +191,6 @@ describe('planPlatformChanges', () => {
         id: 'ugp-1',
         platform: 'pc',
         storefront: '',
-        hoursPlayed: 4,
         ownershipStatus: OwnershipStatus.OWNED,
         acquiredDate: '',
       },
@@ -167,7 +211,6 @@ describe('planPlatformChanges', () => {
         id: 'ugp-1',
         platform: 'pc',
         storefront: 'steam',
-        hoursPlayed: 10,
         ownershipStatus: OwnershipStatus.OWNED,
         acquiredDate: '',
       },

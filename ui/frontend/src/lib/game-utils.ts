@@ -1,6 +1,6 @@
 import { i18n } from '@/i18n';
 import { config } from '@/lib/env';
-import type { UserGame } from '@/types';
+import type { UserGame, UserGamePlatform } from '@/types';
 
 // Half-hour buckets below 10h, whole hours from 10h up. The display rule for
 // every hours value in the app — recorded playtime and HLTB times alike.
@@ -57,6 +57,14 @@ export function ttbTimes(
     extra: formatTtb(game?.howlongtobeat_extra),
     completionist: formatTtb(game?.howlongtobeat_completionist),
   };
+}
+
+/** A copy's playtime, preserving unknown legacy zero values and explicit zero reports. */
+export function knownCopyHours(
+  copy?: Pick<UserGamePlatform, 'hours_played' | 'playtime_known'>,
+): number | undefined {
+  const hours = copy?.hours_played;
+  return hours != null && (hours > 0 || copy?.playtime_known === true) ? hours : undefined;
 }
 
 export function formatHoursPlayed(hours: number | null | undefined): string {

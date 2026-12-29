@@ -940,6 +940,22 @@ describe('games.ts', () => {
       expect(result.platform).toBe('pc');
     });
 
+    it('does not invent playtime for a new copy and keeps an explicit zero', async () => {
+      const bodies: unknown[] = [];
+      server.use(
+        http.post(`${API_URL}/user-games/user-game-123/platforms`, async ({ request }) => {
+          bodies.push(await request.json());
+          return HttpResponse.json(mockUserGamePlatformApi);
+        }),
+      );
+      await addPlatformToUserGame('user-game-123', { platform: 'pc' });
+      await addPlatformToUserGame('user-game-123', { platform: 'pc', hoursPlayed: 0 });
+      expect(bodies).toEqual([
+        { platform: 'pc', is_available: true },
+        { platform: 'pc', is_available: true, hours_played: 0 },
+      ]);
+    });
+
     it('sends ownership_status and acquired_date when provided', async () => {
       server.use(
         http.post(`${API_URL}/user-games/user-game-123/platforms`, async ({ request }) => {

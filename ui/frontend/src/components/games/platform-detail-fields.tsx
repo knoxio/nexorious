@@ -11,7 +11,7 @@ export interface PlatformDetail {
   ownershipStatus: OwnershipStatus;
   /** Date in `YYYY-MM-DD` form (empty string when unset). */
   acquiredDate: string;
-  hoursPlayed: number;
+  hoursPlayed?: number;
   lastPlayedDate?: string;
 }
 
@@ -88,8 +88,16 @@ export function PlatformDetailFields({
               min="0"
               step="0.5"
               className="w-24"
-              value={value.hoursPlayed}
-              onChange={(e) => onChange({ ...value, hoursPlayed: parseFloat(e.target.value) || 0 })}
+              value={value.hoursPlayed ?? ''}
+              placeholder={t('unknown', { ns: 'common' })}
+              onChange={(e) =>
+                onChange({
+                  ...value,
+                  hoursPlayed: Number.isFinite(e.target.valueAsNumber)
+                    ? e.target.valueAsNumber
+                    : undefined,
+                })
+              }
               disabled={disabled || hoursSynced}
             />
             <span className="text-sm text-muted-foreground">{t('platformDetail.hoursUnit')}</span>

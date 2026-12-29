@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@/test/test-utils';
+import { fireEvent, render, screen, waitFor, within } from '@/test/test-utils';
 import userEvent from '@testing-library/user-event';
 import { GameEditForm } from './game-edit-form';
 import { PlayStatus, OwnershipStatus } from '@/types';
@@ -185,6 +185,82 @@ describe('GameEditForm', () => {
     });
   });
 
+  it.each([null, 0])(
+    'leaves an unknown copy with hours %s untouched when saving the game',
+    async (hours) => {
+      const user = userEvent.setup();
+      const game: UserGame = {
+        ...mockGame,
+        completion_type: 'unclassified',
+        engagement: 'unknown',
+        platforms: [{ ...mockGame.platforms[0], hours_played: hours, playtime_known: false }],
+      };
+      render(<GameEditForm game={game} />);
+      expect(screen.getByLabelText('Hours')).toHaveValue(null);
+      await user.click(screen.getAllByRole('button', { name: /save changes/i })[0]);
+      await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+      expect(hooks.updatePlatform).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([null, 0])(
+    'does not submit hours %s when only the acquisition date changes',
+    async (hours) => {
+      const user = userEvent.setup();
+      const game: UserGame = {
+        ...mockGame,
+        completion_type: 'unclassified',
+        engagement: 'unknown',
+        platforms: [{ ...mockGame.platforms[0], hours_played: hours, playtime_known: false }],
+      };
+      render(<GameEditForm game={game} />);
+      fireEvent.change(screen.getByLabelText('Acquired'), { target: { value: '2024-02-01' } });
+      await user.click(screen.getAllByRole('button', { name: /save changes/i })[0]);
+      await waitFor(() =>
+        expect(hooks.updatePlatform).toHaveBeenCalledWith({
+          userGameId: game.id,
+          platformAssociationId: game.platforms[0].id,
+          data: {
+            platform: 'pc',
+            storefront: 'steam',
+            ownershipStatus: OwnershipStatus.OWNED,
+            acquiredDate: '2024-02-01',
+          },
+        }),
+      );
+    },
+  );
+
+  it('retains the recorded total when a known hours field is left blank', async () => {
+    const user = userEvent.setup();
+    render(<GameEditForm game={mockGame} />);
+    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '' } });
+    expect(screen.getByText('10h total')).toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: /save changes/i })[0]);
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+    expect(hooks.updatePlatform).not.toHaveBeenCalled();
+  });
+
+  it('submits explicit zero for a previously unknown copy', async () => {
+    const user = userEvent.setup();
+    const game: UserGame = {
+      ...mockGame,
+      completion_type: 'unclassified',
+      engagement: 'unknown',
+      platforms: [{ ...mockGame.platforms[0], hours_played: 0, playtime_known: false }],
+    };
+    render(<GameEditForm game={game} />);
+    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '0' } });
+    await user.click(screen.getAllByRole('button', { name: /save changes/i })[0]);
+    await waitFor(() =>
+      expect(hooks.updatePlatform).toHaveBeenCalledWith({
+        userGameId: game.id,
+        platformAssociationId: game.platforms[0].id,
+        data: expect.objectContaining({ hoursPlayed: 0 }),
+      }),
+    );
+  });
+
   it('renders hours played summary', () => {
     render(<GameEditForm game={mockGame} />);
 
@@ -268,7 +344,7 @@ describe('GameEditForm', () => {
     expect(hooks.addPlatform).not.toHaveBeenCalled();
   });
 
-  it('adds a second copy of a platform with default ownership/hours on save (#848)', async () => {
+  it('adds a second copy with default ownership and unknown playtime on save (#848)', async () => {
     const user = userEvent.setup();
     state.platforms = mockPlatformsData; // PC available (Steam storefront)
 
@@ -286,7 +362,6 @@ describe('GameEditForm', () => {
         data: {
           platform: 'pc',
           storefront: undefined,
-          hoursPlayed: 0,
           ownershipStatus: OwnershipStatus.OWNED,
           acquiredDate: undefined,
         },
