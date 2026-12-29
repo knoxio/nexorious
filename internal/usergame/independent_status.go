@@ -58,7 +58,7 @@ func applyIndependentStatus(ctx context.Context, tx bun.IDB, ugID, userID string
 		return fmt.Errorf("load independent status: %w", err)
 	}
 	wasRetired := current.Retired
-	if legacy != nil && !(initial && fields.CompletionStatus != nil) {
+	if legacy != nil && (!initial || fields.CompletionStatus == nil) {
 		switch *legacy {
 		case enum.PlayStatusCompleted, enum.PlayStatusMastered, enum.PlayStatusDominated:
 			current.CompletionStatus = enum.CompletionStatusCompleted
