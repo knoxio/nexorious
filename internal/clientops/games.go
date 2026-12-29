@@ -33,6 +33,7 @@ func FindIGDBCandidates(ctx context.Context, c *cliclient.Client, key, query str
 // WishlistSet distinguishes "filter on Wishlist" from "no wishlist filter".
 type GameFilter struct {
 	Status, Tag, Platform string
+	GameStatus            StatusFacets
 	Wishlist, WishlistSet bool
 }
 
@@ -42,6 +43,7 @@ type GameFilter struct {
 func GamesByFilter(ctx context.Context, c *cliclient.Client, key string, f GameFilter) (games []cliclient.UserGame, total int, err error) {
 	params := url.Values{}
 	SetIf(params, "play_status", f.Status)
+	SetStatusFacets(params, f.GameStatus)
 	SetIf(params, "platform", f.Platform)
 	if f.WishlistSet {
 		params.Set("wishlist", strconv.FormatBool(f.Wishlist))
@@ -85,5 +87,23 @@ func SetAchievementFacets(params url.Values, f AchievementFacets) {
 	}
 	if f.AchievementPctMax != nil {
 		params.Set("achievement_pct_max", strconv.FormatFloat(*f.AchievementPctMax, 'f', -1, 64))
+	}
+}
+
+// StatusFacets specifies independent game-status filters; multiple values in
+// a facet match any of those values.
+type StatusFacets struct {
+	Engagement, CompletionType, CompletionStatus, Mastery []string
+}
+
+// SetStatusFacets sends status facets as repeatable REST query parameters.
+func SetStatusFacets(params url.Values, facets StatusFacets) {
+	for key, values := range map[string][]string{
+		"engagement": facets.Engagement, "completion_type": facets.CompletionType,
+		"completion_status": facets.CompletionStatus, "mastery": facets.Mastery,
+	} {
+		for _, value := range values {
+			params.Add(key, value)
+		}
 	}
 }

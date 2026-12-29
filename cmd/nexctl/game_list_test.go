@@ -160,3 +160,25 @@ func TestGameListAchievements(t *testing.T) {
 		t.Errorf("table = %s, want an ACHIEVEMENTS column with 3/49", out)
 	}
 }
+
+func TestGameListIndependentStatusFacets(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/user-games", func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		if got := query["engagement"]; len(got) != 2 || got[0] != "playing" || got[1] != "active" {
+			t.Errorf("engagement = %v", got)
+		}
+		if query.Get("completion_type") != "open_ended" || query.Get("completion_status") != "incomplete" || query.Get("mastery") != "expert" || query.Get("sort_by") != "last_played" {
+			t.Errorf("query = %v", query)
+		}
+		if err := json.NewEncoder(w).Encode(map[string]any{"user_games": []any{}, "total": 0}); err != nil {
+			t.Error(err)
+		}
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	out, err := runNexctl(t, srv.URL, "", "game", "list", "--engagement", "playing", "--engagement", "active", "--completion-type", "open_ended", "--completion-status", "incomplete", "--mastery", "expert", "--sort", "last_played")
+	if err != nil {
+		t.Fatalf("list: %v\n%s", err, out)
+	}
+}

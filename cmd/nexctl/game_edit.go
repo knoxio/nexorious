@@ -12,16 +12,17 @@ import (
 
 func newGameEditCmd() *cobra.Command {
 	var (
-		status, notes, addPlatform, rmPlatform, hoursPlatform string
-		completionType, completionStatus, mastery, lastPlayed string
-		retired                                               bool
-		rating                                                int
-		hours                                                 float64
-		loved, noLoved                                        bool
-		addTags, rmTags                                       []string
-		useFilter                                             bool
-		filterStatus, filterTag, filterPlatform               string
-		filterWishlist                                        bool
+		status, notes, addPlatform, rmPlatform, hoursPlatform                         string
+		completionType, completionStatus, mastery, lastPlayed                         string
+		retired                                                                       bool
+		rating                                                                        int
+		hours                                                                         float64
+		loved, noLoved                                                                bool
+		addTags, rmTags                                                               []string
+		useFilter                                                                     bool
+		filterStatus, filterTag, filterPlatform                                       string
+		filterWishlist                                                                bool
+		filterEngagement, filterCompletionType, filterCompletionStatus, filterMastery []string
 	)
 	cmd := &cobra.Command{
 		Use:   "edit <ref…>",
@@ -38,7 +39,8 @@ func newGameEditCmd() *cobra.Command {
 
 			games, err := gamesForRefsOrFilter(cmd, c, p.Key, args, useFilter, clientops.GameFilter{
 				Status: filterStatus, Tag: filterTag, Platform: filterPlatform,
-				Wishlist: filterWishlist, WishlistSet: cmd.Flags().Changed("filter-wishlist"),
+				GameStatus: clientops.StatusFacets{Engagement: filterEngagement, CompletionType: filterCompletionType, CompletionStatus: filterCompletionStatus, Mastery: filterMastery},
+				Wishlist:   filterWishlist, WishlistSet: cmd.Flags().Changed("filter-wishlist"),
 			})
 			if err != nil {
 				return err
@@ -107,7 +109,11 @@ func newGameEditCmd() *cobra.Command {
 	f.StringArrayVar(&addTags, "tag", nil, "Add a tag (repeatable)")
 	f.StringArrayVar(&rmTags, "untag", nil, "Remove a tag (repeatable)")
 	f.BoolVar(&useFilter, "filter", false, "Select games by filter instead of refs")
-	f.StringVar(&filterStatus, "filter-status", "", "Filter: play status")
+	f.StringVar(&filterStatus, "filter-status", "", "Filter: legacy play status")
+	f.StringArrayVar(&filterEngagement, "filter-engagement", nil, "Filter: engagement (repeatable)")
+	f.StringArrayVar(&filterCompletionType, "filter-completion-type", nil, "Filter: completion type (repeatable)")
+	f.StringArrayVar(&filterCompletionStatus, "filter-completion-status", nil, "Filter: completion status (repeatable)")
+	f.StringArrayVar(&filterMastery, "filter-mastery", nil, "Filter: mastery (repeatable)")
 	f.StringVar(&filterTag, "filter-tag", "", "Filter: tag name")
 	f.StringVar(&filterPlatform, "filter-platform", "", "Filter: platform slug")
 	f.BoolVar(&filterWishlist, "filter-wishlist", false, "Filter: only wishlisted")

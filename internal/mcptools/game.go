@@ -174,10 +174,14 @@ type gameEditInput struct {
 
 // gameEditFilter selects games by server-side filter criteria.
 type gameEditFilter struct {
-	PlayStatus string `json:"play_status,omitempty"`
-	Tag        string `json:"tag,omitempty"`
-	Platform   string `json:"platform,omitempty"`
-	Wishlist   *bool  `json:"wishlist,omitempty"`
+	PlayStatus       string   `json:"play_status,omitempty"`
+	Engagement       []string `json:"engagement,omitempty"`
+	CompletionType   []string `json:"completion_type,omitempty"`
+	CompletionStatus []string `json:"completion_status,omitempty"`
+	Mastery          []string `json:"mastery,omitempty"`
+	Tag              string   `json:"tag,omitempty"`
+	Platform         string   `json:"platform,omitempty"`
+	Wishlist         *bool    `json:"wishlist,omitempty"`
 }
 
 // gameWriteOutput is the standard output for write tools (edit, rm, acquire).
@@ -291,9 +295,10 @@ func mcpResolveEditTargets(ctx context.Context, c *cliclient.Client, key string,
 	}
 	if filter != nil {
 		f := clientops.GameFilter{
-			Status:   filter.PlayStatus,
-			Tag:      filter.Tag,
-			Platform: filter.Platform,
+			Status:     filter.PlayStatus,
+			GameStatus: clientops.StatusFacets{Engagement: filter.Engagement, CompletionType: filter.CompletionType, CompletionStatus: filter.CompletionStatus, Mastery: filter.Mastery},
+			Tag:        filter.Tag,
+			Platform:   filter.Platform,
 		}
 		if filter.Wishlist != nil {
 			f.Wishlist = *filter.Wishlist
@@ -326,11 +331,7 @@ func registerGameTools(s *toolSet, c *cliclient.Client, apiKey KeyFunc) {
 			params := url.Values{}
 			clientops.SetIf(params, "q", in.Q)
 			clientops.SetIf(params, "play_status", in.PlayStatus)
-			for key, values := range map[string][]string{"engagement": in.Engagement, "completion_type": in.CompletionType, "completion_status": in.CompletionStatus, "mastery": in.Mastery} {
-				for _, value := range values {
-					params.Add(key, value)
-				}
-			}
+			clientops.SetStatusFacets(params, clientops.StatusFacets{Engagement: in.Engagement, CompletionType: in.CompletionType, CompletionStatus: in.CompletionStatus, Mastery: in.Mastery})
 			clientops.SetIf(params, "ownership_status", in.OwnershipStatus)
 			clientops.SetIf(params, "genre", in.Genre)
 			clientops.SetIf(params, "platform", in.Platform)

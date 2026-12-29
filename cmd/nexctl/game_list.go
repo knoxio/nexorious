@@ -38,11 +38,7 @@ func newGameListCmd() *cobra.Command {
 
 			params := url.Values{}
 			clientops.SetIf(params, "play_status", status)
-			for key, values := range map[string][]string{"engagement": engagements, "completion_type": completionTypes, "completion_status": completionStatuses, "mastery": mastery} {
-				for _, value := range values {
-					params.Add(key, value)
-				}
-			}
+			clientops.SetStatusFacets(params, clientops.StatusFacets{Engagement: engagements, CompletionType: completionTypes, CompletionStatus: completionStatuses, Mastery: mastery})
 			clientops.SetIf(params, "ownership_status", ownership)
 			clientops.SetIf(params, "platform", platform)
 			clientops.SetIf(params, "storefront", storefront)
