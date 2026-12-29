@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -13,7 +12,6 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/drzero42/nexorious/internal/dbutil"
-	"github.com/drzero42/nexorious/internal/enum"
 )
 
 // PoolFilter is a pool's saved filter: an ordered list of faceted cards
@@ -91,7 +89,7 @@ func ParsePoolFilter(raw []byte) (PoolFilter, error) {
 		return PoolFilter{}, err
 	}
 	for _, card := range pf.Filters {
-		if err := card.validateStatusFacets(); err != nil {
+		if err := ValidateGameStatusFacets(card.statusParams()); err != nil {
 			return PoolFilter{}, err
 		}
 	}
@@ -105,26 +103,6 @@ func (c FilterCard) statusParams() url.Values {
 		"completion_status": c.CompletionStatus,
 		"mastery":           c.Mastery,
 	}
-}
-
-func (c FilterCard) validateStatusFacets() error {
-	for _, facet := range []struct {
-		key     string
-		values  []string
-		allowed []string
-	}{
-		{"engagement", c.Engagement, enum.AllEngagements()},
-		{"completion_type", c.CompletionType, enum.AllCompletionTypes()},
-		{"completion_status", c.CompletionStatus, enum.AllCompletionStatuses()},
-		{"mastery", c.Mastery, enum.AllMasteryLevels()},
-	} {
-		for _, value := range facet.values {
-			if !slices.Contains(facet.allowed, value) {
-				return fmt.Errorf("invalid %s value %q", facet.key, value)
-			}
-		}
-	}
-	return nil
 }
 
 // HasFacets reports whether the card constrains at least one facet. An empty
