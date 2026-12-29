@@ -95,6 +95,20 @@ function serveDashboard({
       }),
     ),
     http.get(`${API_URL}/settings`, () => HttpResponse.json(settingsBody(sections))),
+    http.get(`${API_URL}/user-games/discovery`, () =>
+      HttpResponse.json({
+        resume: [],
+        rediscover: [
+          {
+            id: 'rediscover',
+            title: 'A parked game',
+            cover_art_url: null,
+            reasons: [{ code: 'parked' }],
+          },
+        ],
+        unplayed: [],
+      }),
+    ),
     http.patch(`${API_URL}/settings`, async ({ request }) => {
       const body = (await request.json()) as { dashboard_sections: SectionState[] };
       patches.push(body.dashboard_sections);
@@ -127,6 +141,7 @@ function renderDashboard() {
         component: DashboardRoute.options.component,
       }),
       createRoute({ getParentRoute: () => root, path: '/games', component: () => 'library' }),
+      createRoute({ getParentRoute: () => root, path: '/games/$id', component: () => 'game' }),
     ]),
     history: createMemoryHistory({ initialEntries: ['/dashboard'] }),
   });
@@ -217,6 +232,7 @@ const DEFAULT_ORDER = [
   'Almost there',
   '100% achievements',
   'Loved',
+  'Discover games',
   'Top Genres',
   'Personal Stats',
 ];
@@ -232,7 +248,7 @@ describe('dashboard sections', () => {
     const { requests } = serveDashboard({
       sections: [
         ...shown('personal_stats', 'loved', 'figures'),
-        ...hide('currently_playing', 'almost_there', 'top_genres'),
+        ...hide('currently_playing', 'almost_there', 'top_genres', 'discovery'),
         ...shown('achievements_complete', 'status_breakdown'),
       ],
     });
@@ -271,6 +287,7 @@ describe('dashboard sections', () => {
         'Figures',
         '100% achievements',
         'Loved',
+        'Discover games',
       ]),
     );
   });
@@ -317,6 +334,7 @@ describe('dashboard sections', () => {
         'almost_there',
         'achievements_complete',
         'loved',
+        'discovery',
         'top_genres',
         'personal_stats',
       ),
@@ -351,7 +369,7 @@ describe('customizing the dashboard', () => {
     // Two quick clicks: the second save keeps the first change.
     await waitFor(() => expect(patches).toHaveLength(2));
     const hiddenIn = (list: SectionState[]) => list.filter((s) => s.hidden).map((s) => s.section);
-    expect(patches[1]).toHaveLength(8);
+    expect(patches[1]).toHaveLength(9);
     expect(hiddenIn(patches[0])).toEqual(['figures', 'loved']);
     expect(hiddenIn(patches[1])).toEqual(['figures']);
     await waitFor(() => expect(shownSections()).toContain('Loved'));

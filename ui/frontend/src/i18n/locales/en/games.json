@@ -1,4 +1,21 @@
 {
+  "discovery": {
+    "title": "Discover games",
+    "intent": {
+      "resume": "Resume playing",
+      "rediscover": "Rediscover games",
+      "unplayed": "Try an unplayed game"
+    },
+    "reason": {
+      "recent_activity": "Played in the last 30 days",
+      "parked": "Last played at least 180 days ago",
+      "unplayed": "Recorded playtime is zero",
+      "loved": "You love this game",
+      "rated_highly": "You rated this game highly",
+      "preferred_genre": "Related to a {{genre}} game you like",
+      "related_expertise": "You have expertise in another {{genre}} game"
+    }
+  },
   "unknownGame": "Unknown Game",
   "library": {
     "pageTitle": "Library | Nexorious",

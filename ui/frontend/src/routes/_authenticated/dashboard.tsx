@@ -12,6 +12,7 @@ import {
   StatusBreakdown,
 } from '@/components/dashboard';
 import { dashboardSections } from '@/lib/dashboard-sections';
+import { DiscoverySection } from '@/components/dashboard/discovery-section';
 import type { DashboardSectionId } from '@/types/settings';
 import { Gamepad2 } from 'lucide-react';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -185,6 +186,7 @@ const SECTIONS: Record<DashboardSectionId, (stats: Stats) => ReactNode> = {
   almost_there: () => <DashboardShelf shelf="almost_there" />,
   achievements_complete: () => <DashboardShelf shelf="achievements_complete" />,
   loved: () => <DashboardShelf shelf="loved" />,
+  discovery: () => <DiscoverySection />,
   top_genres: (stats) => <TopGenres genreStats={stats.genreStats} />,
   personal_stats: (stats) => <PersonalStats stats={stats} />,
 };

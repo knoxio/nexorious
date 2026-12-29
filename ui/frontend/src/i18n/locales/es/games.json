@@ -1,4 +1,21 @@
 {
+  "discovery": {
+    "title": "Descubre juegos",
+    "intent": {
+      "resume": "Sigue jugando",
+      "rediscover": "Redescubre juegos",
+      "unplayed": "Prueba un juego sin jugar"
+    },
+    "reason": {
+      "recent_activity": "Jugado en los últimos 30 días",
+      "parked": "Jugado por última vez hace al menos 180 días",
+      "unplayed": "Tiempo de juego registrado de cero",
+      "loved": "Te encanta este juego",
+      "rated_highly": "Has valorado muy bien este juego",
+      "preferred_genre": "Relacionado con un juego de {{genre}} que te gusta",
+      "related_expertise": "Dominas otro juego de {{genre}}"
+    }
+  },
   "unknownGame": "Juego desconocido",
   "library": {
     "pageTitle": "Biblioteca | Nexorious",
