@@ -28,7 +28,12 @@ import { invalidAchievementFacet, withoutAchievementFacets } from '@/lib/achieve
 import { AchievementFilterSection } from '@/components/achievement-filter-section';
 import { PLAY_STATUSES } from '@/lib/play-status';
 import { errorText } from '@/api/error-text';
-import { ENGAGEMENT_STATUSES, COMPLETION_TYPES, COMPLETION_STATUSES, MASTERY_LEVELS } from '@/types';
+import {
+  ENGAGEMENT_STATUSES,
+  COMPLETION_TYPES,
+  COMPLETION_STATUSES,
+  MASTERY_LEVELS,
+} from '@/types';
 import type { FilterCard, PoolFilter } from '@/types';
 
 interface PoolFilterEditorProps {
@@ -60,10 +65,12 @@ function PoolFilterBody({ poolId, initialFilter, onOpenChange }: PoolFilterBodyP
   const { playStatusLabel } = useStatusLabels();
 
   const playStatusOpts = PLAY_STATUSES.map((s) => ({ value: s, label: playStatusLabel(s) }));
-  const engagementOpts = ENGAGEMENT_STATUSES.filter((status) => status !== 'retired').map((status) => ({
-    value: status,
-    label: t(`engagement.status.${status}`, { ns: 'games' }),
-  }));
+  const engagementOpts = ENGAGEMENT_STATUSES.filter((status) => status !== 'retired').map(
+    (status) => ({
+      value: status,
+      label: t(`engagement.status.${status}`, { ns: 'games' }),
+    }),
+  );
   const completionTypeOpts = COMPLETION_TYPES.map((type) => ({
     value: type,
     label: t(`engagement.types.${type}`, { ns: 'games' }),
