@@ -18,6 +18,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/drzero42/nexorious/internal/db/models"
+	"github.com/drzero42/nexorious/internal/enum"
 	"github.com/drzero42/nexorious/internal/importer"
 	"github.com/drzero42/nexorious/internal/jobfailure"
 	"github.com/drzero42/nexorious/internal/joblifecycle"
@@ -298,10 +299,21 @@ func buildJSONDoc(ugs []models.UserGame, pools []importer.ExportPool) importer.E
 			title = ug.Game.Title
 		}
 
+		completionType := ug.CompletionType
+		if completionType == "" {
+			completionType = enum.CompletionTypeUnclassified
+		}
+		completionStatus := ug.CompletionStatus
+		if completionStatus == "" {
+			completionStatus = enum.CompletionStatusUnknown
+		}
 		games = append(games, importer.ExportGame{
 			IGDBID:         ug.GameID,
 			Title:          title,
 			PlayStatus:     ug.PlayStatus,
+			CompletionType: &completionType, CompletionStatus: &completionStatus,
+			CompletedAt: ug.CompletedAt, Mastery: ug.Mastery, Retired: &ug.Retired,
+			RetiredAt: ug.RetiredAt, LegacyPlayStatus: ug.LegacyPlayStatus,
 			PersonalRating: ug.PersonalRating,
 			IsLoved:        ug.IsLoved,
 			IsWishlisted:   ug.IsWishlisted,

@@ -42,13 +42,19 @@ func NewUserGamesHandler(db *bun.DB, lc *joblifecycle.Module) *UserGamesHandler 
 
 // createUserGameRequest is the body for POST /api/user-games.
 type createUserGameRequest struct {
-	GameID         int32             `json:"game_id"`
-	PlayStatus     *enum.PlayStatus  `json:"play_status"`
-	PersonalRating *int32            `json:"personal_rating"`
-	IsLoved        bool              `json:"is_loved"`
-	PersonalNotes  *string           `json:"personal_notes"`
-	IsWishlisted   bool              `json:"is_wishlisted"`
-	Platforms      []platformRequest `json:"platforms"`
+	GameID           int32                  `json:"game_id"`
+	PlayStatus       *enum.PlayStatus       `json:"play_status"`
+	CompletionType   *enum.CompletionType   `json:"completion_type"`
+	CompletionStatus *enum.CompletionStatus `json:"completion_status"`
+	CompletedAt      *time.Time             `json:"completed_at"`
+	Mastery          *enum.Mastery          `json:"mastery"`
+	Retired          *bool                  `json:"retired"`
+	RetiredAt        *time.Time             `json:"retired_at"`
+	PersonalRating   *int32                 `json:"personal_rating"`
+	IsLoved          bool                   `json:"is_loved"`
+	PersonalNotes    *string                `json:"personal_notes"`
+	IsWishlisted     bool                   `json:"is_wishlisted"`
+	Platforms        []platformRequest      `json:"platforms"`
 }
 
 // userGamePlatformResponse is the API DTO for a user game platform entry with nested detail objects.
@@ -490,6 +496,7 @@ func (h *UserGamesHandler) HandleCreateUserGame(c *echo.Context) error {
 		Mode:           usergame.ModeCreate,
 		Platforms:      plats,
 		PlayStatus:     req.PlayStatus,
+		Status:         usergame.StatusFields{CompletionType: req.CompletionType, CompletionStatus: req.CompletionStatus, CompletedAt: req.CompletedAt, Mastery: req.Mastery, Retired: req.Retired, RetiredAt: req.RetiredAt},
 		PersonalRating: req.PersonalRating,
 		IsLoved:        req.IsLoved,
 		PersonalNotes:  req.PersonalNotes,
@@ -556,7 +563,7 @@ func (h *UserGamesHandler) HandleUpdateUserGame(c *echo.Context) error {
 		if immutableUpdateFields[k] {
 			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("field %q cannot be updated", k))
 		}
-		if !allowedUpdateFields[k] {
+		if !allowedUpdateFields[k] && !statusUpdateKeys[k] {
 			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("unknown field %q", k))
 		}
 	}
@@ -588,7 +595,11 @@ func (h *UserGamesHandler) HandleUpdateUserGame(c *echo.Context) error {
 	ctx := c.Request().Context()
 
 	// Map allowed JSON keys onto UpdateFieldsParams.
-	p := usergame.UpdateFieldsParams{UserID: userID, UserGameID: id, PlayStatus: playStatus}
+	status, err := readStatusFields(body)
+	if err != nil {
+		return err
+	}
+	p := usergame.UpdateFieldsParams{UserID: userID, UserGameID: id, PlayStatus: playStatus, Status: status}
 	if v, ok := body["personal_notes"]; ok {
 		if v == nil {
 			p.ClearPersonalNotes = true
@@ -754,21 +765,30 @@ func (h *UserGamesHandler) HandleBulkUpdate(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "updates must not be empty")
 	}
 
-	ps, ok := req.Updates["play_status"]
-	if !ok {
-		return echo.NewHTTPError(http.StatusBadRequest, "updates must include play_status")
+	var playStatus enum.PlayStatus
+	if value, ok := req.Updates["play_status"]; ok {
+		raw, valid := value.(string)
+		playStatus = enum.PlayStatus(raw)
+		if !valid || !playStatus.Valid() {
+			return echo.NewHTTPError(http.StatusBadRequest, "invalid play_status")
+		}
 	}
-	psStr, ok := ps.(string)
-	if !ok {
-		return echo.NewHTTPError(http.StatusBadRequest, "play_status must be a string")
+	for key := range req.Updates {
+		if key != "play_status" && !statusUpdateKeys[key] {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("unknown field %q", key))
+		}
 	}
-	playStatus := enum.PlayStatus(psStr)
+	status, err := readStatusFields(req.Updates)
+	if err != nil {
+		return err
+	}
 
 	ctx := context.WithoutCancel(c.Request().Context())
 	updated, err := usergame.SetPlayStatusBulk(ctx, h.db, usergame.BulkStatusParams{
 		UserID:      userID,
 		UserGameIDs: req.IDs,
 		PlayStatus:  playStatus,
+		Status:      status,
 	})
 	if err != nil {
 		return h.httpError(c, err)

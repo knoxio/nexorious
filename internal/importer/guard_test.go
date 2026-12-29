@@ -100,14 +100,14 @@ func TestExportFormatScan(t *testing.T) {
 		want bool
 	}{
 		{"format", `func f() { d := Doc{Format: "nexorious-library"}; _ = d }`, true},
-		{"version", `func f() { d := Doc{Version: "2.1"}; _ = d }`, true},
-		{"version check", `func f(v string) bool { return v != "2.0" && v != "2.1" }`, true},
-		{"package level", `const v = "2.1"`, true},
+		{"version", `func f() { d := Doc{Version: "2.2"}; _ = d }`, true},
+		{"version check", `func f(v string) bool { return v != "2.0" && v != "2.2" }`, true},
+		{"package level", `const v = "2.2"`, true},
 
-		{"message", `const m = "Only Nexorious library format versions 2.0 and 2.1 are supported."`, false},
+		{"message", `const m = "Only Nexorious library format versions 2.0 and 2.2 are supported."`, false},
 		{"json-rpc", `func f() { r := Req{JSONRPC: "2.0"}; _ = r }`, false},
-		{"struct tag", "type M struct { V string `json:\"2.1\"` }", false},
-		{"comment", "// version \"2.1\"\nfunc f() {}", false},
+		{"struct tag", "type M struct { V string `json:\"2.2\"` }", false},
+		{"comment", "// version \"2.2\"\nfunc f() {}", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := repotest.StringLiterals(t, token.NewFileSet(), "x.go", "package p\n\n"+tc.src+"\n", namesExportFormat)

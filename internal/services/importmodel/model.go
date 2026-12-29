@@ -26,15 +26,22 @@ type Game struct {
 	// IGDBID, when set (>0), matches the game by id and skips title matching.
 	IGDBID *int32 `json:"igdb_id,omitempty"`
 	// PlayStatus is unset when empty.
-	PlayStatus     enum.PlayStatus `json:"play_status,omitempty"`
-	IsLoved        bool            `json:"is_loved,omitempty"`
-	IsWishlisted   bool            `json:"is_wishlisted,omitempty"`
-	PersonalRating *int32          `json:"personal_rating,omitempty"`
-	PersonalNotes  *string         `json:"personal_notes,omitempty"`
-	CreatedAt      *time.Time      `json:"created_at,omitempty"`
-	UpdatedAt      *time.Time      `json:"updated_at,omitempty"`
-	Platforms      []Platform      `json:"platforms,omitempty"`
-	Tags           []Tag           `json:"tags,omitempty"`
+	PlayStatus       enum.PlayStatus        `json:"play_status,omitempty"`
+	CompletionType   *enum.CompletionType   `json:"completion_type,omitempty"`
+	CompletionStatus *enum.CompletionStatus `json:"completion_status,omitempty"`
+	CompletedAt      *time.Time             `json:"completed_at,omitempty"`
+	Mastery          *enum.Mastery          `json:"mastery,omitempty"`
+	Retired          *bool                  `json:"retired,omitempty"`
+	RetiredAt        *time.Time             `json:"retired_at,omitempty"`
+	LegacyPlayStatus *enum.PlayStatus       `json:"legacy_play_status,omitempty"`
+	IsLoved          bool                   `json:"is_loved,omitempty"`
+	IsWishlisted     bool                   `json:"is_wishlisted,omitempty"`
+	PersonalRating   *int32                 `json:"personal_rating,omitempty"`
+	PersonalNotes    *string                `json:"personal_notes,omitempty"`
+	CreatedAt        *time.Time             `json:"created_at,omitempty"`
+	UpdatedAt        *time.Time             `json:"updated_at,omitempty"`
+	Platforms        []Platform             `json:"platforms,omitempty"`
+	Tags             []Tag                  `json:"tags,omitempty"`
 }
 
 // Platform is one Copy: a (platform, storefront) the game is owned on.

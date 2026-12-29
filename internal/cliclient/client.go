@@ -574,15 +574,22 @@ type AchievementProgress struct {
 
 // UserGame is one collection entry (subset of the API response).
 type UserGame struct {
-	ID             string   `json:"id"`
-	GameID         int      `json:"game_id"`
-	PlayStatus     *string  `json:"play_status"`
-	PersonalRating *int     `json:"personal_rating"`
-	IsLoved        bool     `json:"is_loved"`
-	IsWishlisted   bool     `json:"is_wishlisted"`
-	PersonalNotes  *string  `json:"personal_notes"`
-	Game           *GameRef `json:"game"`
-	HoursPlayed    float64  `json:"hours_played"`
+	ID               string     `json:"id"`
+	GameID           int        `json:"game_id"`
+	PlayStatus       *string    `json:"play_status"`
+	CompletionType   string     `json:"completion_type"`
+	CompletionStatus string     `json:"completion_status"`
+	CompletedAt      *time.Time `json:"completed_at"`
+	Mastery          *string    `json:"mastery"`
+	Retired          bool       `json:"retired"`
+	RetiredAt        *time.Time `json:"retired_at"`
+	LegacyPlayStatus *string    `json:"legacy_play_status"`
+	PersonalRating   *int       `json:"personal_rating"`
+	IsLoved          bool       `json:"is_loved"`
+	IsWishlisted     bool       `json:"is_wishlisted"`
+	PersonalNotes    *string    `json:"personal_notes"`
+	Game             *GameRef   `json:"game"`
+	HoursPlayed      float64    `json:"hours_played"`
 	// AchievementProgress is nil when the game has none.
 	AchievementProgress *AchievementProgress `json:"achievement_progress"`
 	Platforms           []UserGamePlatform   `json:"platforms"`

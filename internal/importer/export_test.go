@@ -15,7 +15,7 @@ func TestReadExport_AcceptsAndRefuses(t *testing.T) {
 		body string
 		want *apierror.Code // nil = accepted
 	}{
-		{"current version", `{"format":"nexorious-library","version":"2.1","games":[{"igdb_id":1}]}`, nil},
+		{"current version", `{"format":"nexorious-library","version":"2.2","games":[{"igdb_id":1}]}`, nil},
 		{"version 2.0", `{"format":"nexorious-library","version":"2.0","games":[{"igdb_id":1}]}`, nil},
 		{"no format", `{"version":"2.1","games":[{"igdb_id":1}]}`, nil},
 		{"other format", `{"format":"something-else","version":"2.1","games":[{"igdb_id":1}]}`, &apierror.UnsupportedImportFile},
@@ -67,8 +67,7 @@ func TestReadExport_ReturnsGamesAndPools(t *testing.T) {
 	}
 }
 
-// TestNewExport_KeepsTheFileShape pins the envelope's keys and their order:
-// an export made now must still import into an older release.
+// TestNewExport_KeepsTheFileShape pins the envelope's keys and their order.
 func TestNewExport_KeepsTheFileShape(t *testing.T) {
 	doc := importer.NewExport([]importer.ExportGame{}, []importer.ExportPool{})
 	raw, err := json.Marshal(doc)
@@ -79,10 +78,10 @@ func TestNewExport_KeepsTheFileShape(t *testing.T) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if string(m["format"]) != `"nexorious-library"` || string(m["version"]) != `"2.1"` {
+	if string(m["format"]) != `"nexorious-library"` || string(m["version"]) != `"2.2"` {
 		t.Errorf("format/version = %s/%s", m["format"], m["version"])
 	}
-	want := `{"format":"nexorious-library","version":"2.1","exported_at":` + string(m["exported_at"]) + `,"games":[],"pools":[]}`
+	want := `{"format":"nexorious-library","version":"2.2","exported_at":` + string(m["exported_at"]) + `,"games":[],"pools":[]}`
 	if string(raw) != want {
 		t.Errorf("envelope = %s\nwant      %s", raw, want)
 	}

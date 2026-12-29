@@ -73,16 +73,23 @@ type UserSession struct {
 type UserGame struct {
 	bun.BaseModel `bun:"table:user_games"`
 
-	ID             string           `bun:"id,pk"              json:"id"`
-	UserID         string           `bun:"user_id,notnull"    json:"user_id"`
-	GameID         int32            `bun:"game_id,notnull"    json:"game_id"`
-	PlayStatus     *enum.PlayStatus `bun:"play_status"        json:"play_status"`
-	PersonalRating *int32           `bun:"personal_rating"    json:"personal_rating"`
-	IsLoved        bool             `bun:"is_loved,notnull"      json:"is_loved"`
-	IsWishlisted   bool             `bun:"is_wishlisted,notnull" json:"is_wishlisted"`
-	PersonalNotes  *string          `bun:"personal_notes"        json:"personal_notes"`
-	CreatedAt      time.Time        `bun:"created_at,nullzero,notnull" json:"created_at"`
-	UpdatedAt      time.Time        `bun:"updated_at,nullzero,notnull" json:"updated_at"`
+	ID               string                `bun:"id,pk"              json:"id"`
+	UserID           string                `bun:"user_id,notnull"    json:"user_id"`
+	GameID           int32                 `bun:"game_id,notnull"    json:"game_id"`
+	PlayStatus       *enum.PlayStatus      `bun:"play_status"        json:"play_status"`
+	CompletionType   enum.CompletionType   `bun:"completion_type,notnull,default:'unclassified'" json:"completion_type"`
+	CompletionStatus enum.CompletionStatus `bun:"completion_status,notnull,default:'unknown'" json:"completion_status"`
+	CompletedAt      *time.Time            `bun:"completed_at" json:"completed_at"`
+	Mastery          *enum.Mastery         `bun:"mastery" json:"mastery"`
+	Retired          bool                  `bun:"retired,notnull,default:false" json:"retired"`
+	RetiredAt        *time.Time            `bun:"retired_at" json:"retired_at"`
+	LegacyPlayStatus *enum.PlayStatus      `bun:"legacy_play_status" json:"legacy_play_status"`
+	PersonalRating   *int32                `bun:"personal_rating"    json:"personal_rating"`
+	IsLoved          bool                  `bun:"is_loved,notnull"      json:"is_loved"`
+	IsWishlisted     bool                  `bun:"is_wishlisted,notnull" json:"is_wishlisted"`
+	PersonalNotes    *string               `bun:"personal_notes"        json:"personal_notes"`
+	CreatedAt        time.Time             `bun:"created_at,nullzero,notnull" json:"created_at"`
+	UpdatedAt        time.Time             `bun:"updated_at,nullzero,notnull" json:"updated_at"`
 
 	Game      *Game              `bun:"rel:belongs-to,join:game_id=id"    json:"game,omitempty"`
 	Platforms []UserGamePlatform `bun:"rel:has-many,join:id=user_game_id" json:"platforms"`

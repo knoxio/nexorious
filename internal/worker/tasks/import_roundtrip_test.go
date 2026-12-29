@@ -39,10 +39,14 @@ func TestImport_RoundTripPreservesUserData(t *testing.T) {
 
 	status := enum.PlayStatusCompleted
 	rating := int32(4)
+	mastery := enum.MasteryExpert
+	completionDate := time.Date(2023, 12, 5, 12, 0, 0, 0, time.UTC)
 	notes := "loved it"
 	ug := &models.UserGame{
 		ID: uuid.NewString(), UserID: srcUser, GameID: 7777,
 		PlayStatus: &status, PersonalRating: &rating, IsLoved: true, PersonalNotes: &notes,
+		CompletionType: enum.CompletionTypeOpenEnded, CompletionStatus: enum.CompletionStatusCompleted,
+		CompletedAt: &completionDate, Mastery: &mastery, LegacyPlayStatus: &status,
 		CreatedAt: time.Now().UTC().Truncate(time.Second), UpdatedAt: time.Now().UTC().Truncate(time.Second),
 	}
 	if _, err := testDB.NewInsert().Model(ug).Exec(ctx); err != nil {
@@ -158,6 +162,11 @@ func TestImport_RoundTripPreservesUserData(t *testing.T) {
 	}
 	if got.PlayStatus == nil || *got.PlayStatus != "completed" {
 		t.Errorf("play_status = %v, want completed", got.PlayStatus)
+	}
+	if got.CompletionType != enum.CompletionTypeOpenEnded || got.CompletionStatus != enum.CompletionStatusCompleted ||
+		got.CompletedAt == nil || !got.CompletedAt.Equal(completionDate) || got.Mastery == nil || *got.Mastery != mastery ||
+		got.LegacyPlayStatus == nil || *got.LegacyPlayStatus != status {
+		t.Errorf("independent status lost on round trip: %+v", got)
 	}
 	if got.PersonalRating == nil || *got.PersonalRating != 4 {
 		t.Errorf("personal_rating = %v, want 4", got.PersonalRating)

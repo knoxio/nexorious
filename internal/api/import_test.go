@@ -162,7 +162,7 @@ func TestImportNexorious_WrongVersion(t *testing.T) {
 		t.Fatalf("status = %d, want 400; body: %s", rec.Code, rec.Body)
 	}
 	assertErrorBody(t, rec, "unsupported_legacy_export",
-		"Unsupported legacy export (version 1.2). Only Nexorious library format versions 2.0 and 2.1 are supported.",
+		"Unsupported legacy export (version 1.2). Only Nexorious library format versions 2.0, 2.1 and 2.2 are supported.",
 		map[string]any{"version": "1.2"})
 }
 
@@ -180,7 +180,7 @@ func TestImportNexorious_WrongFormat(t *testing.T) {
 		t.Fatalf("status = %d, want 400; body: %s", rec.Code, rec.Body)
 	}
 	assertErrorBody(t, rec, "unsupported_import_file",
-		"Unsupported import file. Only Nexorious library format versions 2.0 and 2.1 are supported.", nil)
+		"Unsupported import file. Only Nexorious library format versions 2.0, 2.1 and 2.2 are supported.", nil)
 }
 
 func TestImportNexorious_NoFormatIsAccepted(t *testing.T) {

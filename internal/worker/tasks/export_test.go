@@ -106,8 +106,8 @@ func TestExportJSON_Task(t *testing.T) {
 	if payload["format"] != "nexorious-library" {
 		t.Errorf("format = %v, want nexorious-library", payload["format"])
 	}
-	if payload["version"] != "2.1" {
-		t.Errorf("version = %v, want 2.1", payload["version"])
+	if payload["version"] != "2.2" {
+		t.Errorf("version = %v, want 2.2", payload["version"])
 	}
 	if payload["exported_at"] == nil || payload["exported_at"] == "" {
 		t.Errorf("exported_at should be set, got %v", payload["exported_at"])
@@ -469,8 +469,8 @@ func TestBuildJSONDoc_ScalarFieldsAndVersion(t *testing.T) {
 	}
 	doc := tasks.BuildJSONDocForTest(ugs, nil)
 
-	if doc.Version != "2.1" {
-		t.Errorf("version = %q, want 2.1", doc.Version)
+	if doc.Version != "2.2" {
+		t.Errorf("version = %q, want 2.2", doc.Version)
 	}
 	if len(doc.Games) != 1 {
 		t.Fatalf("games = %d, want 1", len(doc.Games))

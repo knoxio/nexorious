@@ -62,11 +62,13 @@ type AcquireParams struct {
 	// Meta fields — used by ModeCreate and ModeImport to initialise the
 	// user_games row on a fresh insert. Ignored on ModeUpsert (sync creates the
 	// row with column defaults) and on the conflict path (the existing row wins).
-	PlayStatus     *enum.PlayStatus
-	PersonalRating *int32
-	IsLoved        bool
-	PersonalNotes  *string // HTML; stored cleaned by internal/notehtml
-	IsWishlisted   bool
+	PlayStatus       *enum.PlayStatus
+	Status           StatusFields
+	LegacyPlayStatus *enum.PlayStatus
+	PersonalRating   *int32
+	IsLoved          bool
+	PersonalNotes    *string // HTML; stored cleaned by internal/notehtml
+	IsWishlisted     bool
 
 	// CreatedAt / UpdatedAt seed the timestamps on a ModeImport insert so
 	// imported rows round-trip their original timestamps. Nil falls through to

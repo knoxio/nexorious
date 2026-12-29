@@ -23,6 +23,7 @@ type UpdateFieldsParams struct {
 	UserID              string
 	UserGameID          string
 	PlayStatus          *enum.PlayStatus
+	Status              StatusFields
 	PersonalNotes       *string
 	ClearPersonalNotes  bool
 	PersonalRating      *int32
@@ -31,20 +32,26 @@ type UpdateFieldsParams struct {
 }
 
 // UpdateFields applies a partial update to a user_games row. Only non-nil
-// fields are written. A PlayStatus that makes the game Finished takes it out
-// of every pool in the same transaction. Returns ErrNotFound if the row does
+// fields are written. Explicit retirement removes the game from planning pools
+// in the same transaction. Returns ErrNotFound if the row does
 // not belong to the user, ErrValidation if play_status is invalid.
 func UpdateFields(ctx context.Context, db *bun.DB, p UpdateFieldsParams) error {
 	if p.PlayStatus != nil && !p.PlayStatus.Valid() {
 		return fmt.Errorf("invalid play_status %q: %w", *p.PlayStatus, ErrValidation)
 	}
 
+	if err := p.Status.Validate(); err != nil {
+		return err
+	}
 	return db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		oldStatus, err := lockPlayStatus(ctx, tx, p.UserGameID, p.UserID)
+		err := lockStatusRow(ctx, tx, p.UserGameID, p.UserID)
 		if err != nil {
 			return err
 		}
 
+		if err := applyIndependentStatus(ctx, tx, p.UserGameID, p.UserID, p.PlayStatus, p.Status, false, nil); err != nil {
+			return err
+		}
 		setClauses := []string{"updated_at = NOW()"}
 		args := []any{}
 
@@ -73,7 +80,7 @@ func UpdateFields(ctx context.Context, db *bun.DB, p UpdateFieldsParams) error {
 			args = append(args, *p.IsLoved)
 		}
 
-		if len(args) == 0 {
+		if len(args) == 0 && p.Status.empty() {
 			// only updated_at — still a valid no-op, but return early
 			return nil
 		}
@@ -96,11 +103,6 @@ func UpdateFields(ctx context.Context, db *bun.DB, p UpdateFieldsParams) error {
 			return ErrNotFound
 		}
 
-		if p.PlayStatus != nil {
-			if err := leavePoolsIfFinished(ctx, tx, p.UserGameID, oldStatus, *p.PlayStatus); err != nil {
-				return fmt.Errorf("leave pools: %w", err)
-			}
-		}
 		return nil
 	})
 }
@@ -113,7 +115,7 @@ type ProgressParams struct {
 }
 
 // RecordProgress verifies ownership and sets play_status on the user_games
-// row, taking the game out of every pool when it becomes Finished. It never
+// row, translating explicit legacy decisions into independent fields. It never
 // promotes: the status the user sets is the status stored, even Not Started on
 // a game with playtime (#2051).
 // RowsAffected==0 → ErrNotFound. Returns ErrValidation for an invalid status.
@@ -123,11 +125,14 @@ func RecordProgress(ctx context.Context, db *bun.DB, p ProgressParams) error {
 	}
 
 	return db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		oldStatus, err := lockPlayStatus(ctx, tx, p.UserGameID, p.UserID)
+		err := lockStatusRow(ctx, tx, p.UserGameID, p.UserID)
 		if err != nil {
 			return err
 		}
 
+		if err := applyIndependentStatus(ctx, tx, p.UserGameID, p.UserID, &p.PlayStatus, StatusFields{}, false, nil); err != nil {
+			return err
+		}
 		res, err := tx.NewRaw(
 			`UPDATE user_games SET play_status = ?, updated_at = NOW() WHERE id = ? AND user_id = ?`,
 			p.PlayStatus, p.UserGameID, p.UserID,
@@ -135,12 +140,12 @@ func RecordProgress(ctx context.Context, db *bun.DB, p ProgressParams) error {
 		if err != nil {
 			return fmt.Errorf("update play_status: %w", err)
 		}
-		rows, _ := res.RowsAffected() //nolint:errcheck // RowsAffected never errors for the pgdriver; count is advisory
+		rows, err := res.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("rows affected: %w", err)
+		}
 		if rows == 0 {
 			return ErrNotFound
-		}
-		if err := leavePoolsIfFinished(ctx, tx, p.UserGameID, oldStatus, p.PlayStatus); err != nil {
-			return fmt.Errorf("leave pools: %w", err)
 		}
 		return nil
 	})
@@ -151,57 +156,65 @@ type BulkStatusParams struct {
 	UserID      string
 	UserGameIDs []string
 	PlayStatus  enum.PlayStatus
+	Status      StatusFields
 }
 
 // SetPlayStatusBulk updates play_status on each supplied user_game row (owned
-// by UserID), taking each game that becomes Finished out of every pool, all in
+// by UserID), applying explicit independent decisions, all in
 // one transaction. Ids that are not the user's are skipped. Returns the count
 // of rows actually updated.
 func SetPlayStatusBulk(ctx context.Context, db *bun.DB, p BulkStatusParams) (int, error) {
-	if !p.PlayStatus.Valid() {
+	if p.PlayStatus != "" && !p.PlayStatus.Valid() {
 		return 0, fmt.Errorf("invalid play_status %q: %w", p.PlayStatus, ErrValidation)
 	}
 
+	if err := p.Status.Validate(); err != nil {
+		return 0, err
+	}
+	var legacy *enum.PlayStatus
+	if p.PlayStatus != "" {
+		legacy = &p.PlayStatus
+	} else if p.Status.empty() {
+		return 0, ErrValidation
+	}
 	var updated int
 	err := db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		for _, ugID := range p.UserGameIDs {
-			oldStatus, err := lockPlayStatus(ctx, tx, ugID, p.UserID)
+			err := lockStatusRow(ctx, tx, ugID, p.UserID)
 			if errors.Is(err, ErrNotFound) {
 				continue
 			}
 			if err != nil {
 				return fmt.Errorf("lock user_game %s: %w", ugID, err)
 			}
-			// The lock proved the row is the user's, so the update hits it.
+			if err := applyIndependentStatus(ctx, tx, ugID, p.UserID, legacy, p.Status, false, nil); err != nil {
+				return err
+			}
 			if _, err := tx.NewRaw(
-				`UPDATE user_games SET play_status = ?, updated_at = NOW() WHERE id = ? AND user_id = ?`,
-				p.PlayStatus, ugID, p.UserID,
+				`UPDATE user_games SET play_status = COALESCE(?, play_status), updated_at = NOW() WHERE id = ? AND user_id = ?`,
+				legacy, ugID, p.UserID,
 			).Exec(ctx); err != nil {
 				return fmt.Errorf("bulk update user_game %s: %w", ugID, err)
 			}
 			updated++
-			if err := leavePoolsIfFinished(ctx, tx, ugID, oldStatus, p.PlayStatus); err != nil {
-				return fmt.Errorf("leave pools: %w", err)
-			}
 		}
 		return nil
 	})
 	return updated, err
 }
 
-// lockPlayStatus locks the user's game row and returns its play status, so a
-// status write in the same transaction knows the status it replaces. It
-// returns ErrNotFound when the game is not the user's.
-func lockPlayStatus(ctx context.Context, tx bun.IDB, ugID, userID string) (enum.PlayStatus, error) {
-	var status sql.NullString
+// lockStatusRow locks the user's game, returning ErrNotFound if the user
+// does not own the row.
+func lockStatusRow(ctx context.Context, tx bun.IDB, ugID, userID string) error {
+	var id string
 	err := tx.NewRaw(
-		`SELECT play_status FROM user_games WHERE id = ? AND user_id = ? FOR UPDATE`, ugID, userID,
-	).Scan(ctx, &status)
+		`SELECT id FROM user_games WHERE id = ? AND user_id = ? FOR UPDATE`, ugID, userID,
+	).Scan(ctx, &id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrNotFound
+		return ErrNotFound
 	}
 	if err != nil {
-		return "", fmt.Errorf("lock play status: %w", err)
+		return fmt.Errorf("lock user game status: %w", err)
 	}
-	return enum.PlayStatus(status.String), nil
+	return nil
 }

@@ -1,0 +1,10 @@
+ALTER TABLE user_games
+    DROP CONSTRAINT user_games_completion_date_check,
+    DROP CONSTRAINT user_games_retirement_date_check,
+    DROP COLUMN completion_type,
+    DROP COLUMN completion_status,
+    DROP COLUMN completed_at,
+    DROP COLUMN mastery,
+    DROP COLUMN retired,
+    DROP COLUMN retired_at,
+    DROP COLUMN legacy_play_status;

@@ -27,6 +27,12 @@ func Acquire(ctx context.Context, db bun.IDB, p AcquireParams) (Result, error) {
 	if p.PlayStatus != nil && !p.PlayStatus.Valid() {
 		return Result{}, fmt.Errorf("invalid play_status %q: %w", *p.PlayStatus, ErrValidation)
 	}
+	if err := p.Status.Validate(); err != nil {
+		return Result{}, err
+	}
+	if p.LegacyPlayStatus != nil && !p.LegacyPlayStatus.Valid() {
+		return Result{}, fmt.Errorf("invalid legacy_play_status: %w", ErrValidation)
+	}
 	p.PersonalNotes = cleanNote(p.PersonalNotes)
 	var res Result
 	err := db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
@@ -40,6 +46,12 @@ func Acquire(ctx context.Context, db bun.IDB, p AcquireParams) (Result, error) {
 		}
 		res.UserGameID = ugID
 		res.Created = created
+
+		if created && p.Mode != ModeUpsert {
+			if err := applyIndependentStatus(ctx, tx, ugID, p.UserID, p.PlayStatus, p.Status, p.Mode == ModeImport, p.LegacyPlayStatus); err != nil {
+				return err
+			}
+		}
 
 		changes, err := mergePlatforms(ctx, tx, ugID, plats)
 		if err != nil {
