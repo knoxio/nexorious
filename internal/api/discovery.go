@@ -24,7 +24,7 @@ func (h *UserGamesHandler) HandleDiscovery(c *echo.Context) error {
 	var candidates []discovery.Candidate
 	err := h.db.NewSelect().
 		TableExpr("user_games AS ug").
-		ColumnExpr("ug.id, g.title, g.cover_art_url, g.genre, ug.personal_rating, ug.is_loved, ug.mastery, ug.retired").
+		ColumnExpr("ug.id, g.title, g.cover_art_url, g.genre, ug.personal_rating, ug.is_loved, ug.completion_type, ug.completion_status, ug.mastery, ug.retired").
 		ColumnExpr(activity.EngagementSQL+" AS engagement", asOf).
 		ColumnExpr(activity.LastPlayedSQL+" AS last_played", asOf).
 		Join("JOIN games AS g ON g.id = ug.game_id").

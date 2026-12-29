@@ -13,7 +13,10 @@
       "loved": "You love this game",
       "rated_highly": "You rated this game highly",
       "preferred_genre": "Related to a {{genre}} game you like",
-      "related_expertise": "You have expertise in another {{genre}} game"
+      "related_expertise": "You have expertise in another {{genre}} game",
+      "completed_goal": "Previously completed a goal",
+      "unfinished_goal": "You marked its goal incomplete",
+      "open_ended": "Open-ended play"
     }
   },
   "unknownGame": "Unknown Game",

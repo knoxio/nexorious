@@ -25,7 +25,11 @@ describe('DiscoverySection', () => {
           id: '1',
           title: 'A replayed game',
           cover_art_url: null,
-          reasons: [{ code: 'recent_activity' }, { code: 'rated_highly' }],
+          reasons: [
+            { code: 'recent_activity' },
+            { code: 'rated_highly' },
+            { code: 'completed_goal' },
+          ],
         },
       ],
       rediscover: [],
@@ -44,6 +48,7 @@ describe('DiscoverySection', () => {
     expect(screen.queryByRole('heading', { name: 'Rediscover games' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'A replayed game' })).toBeInTheDocument();
     expect(screen.getByText('You rated this game highly')).toBeInTheDocument();
+    expect(screen.getByText('Previously completed a goal')).toBeInTheDocument();
     expect(screen.getByText('You have expertise in another Puzzle game')).toBeInTheDocument();
   });
 });

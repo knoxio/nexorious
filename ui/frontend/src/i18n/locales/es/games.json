@@ -13,7 +13,10 @@
       "loved": "Te encanta este juego",
       "rated_highly": "Has valorado muy bien este juego",
       "preferred_genre": "Relacionado con un juego de {{genre}} que te gusta",
-      "related_expertise": "Dominas otro juego de {{genre}}"
+      "related_expertise": "Dominas otro juego de {{genre}}",
+      "completed_goal": "Completaste un objetivo anteriormente",
+      "unfinished_goal": "Marcaste su objetivo como incompleto",
+      "open_ended": "Juego sin final definido"
     }
   },
   "unknownGame": "Juego desconocido",

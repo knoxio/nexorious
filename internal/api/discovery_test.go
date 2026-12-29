@@ -49,6 +49,9 @@ func TestDiscoveryRespectsUserOwnershipEngagementAndCompletion(t *testing.T) {
 
 	seed("completed-active", uid, "Completed and Active", "Simulation", &played, &activeAt, true, false, true, "completed", "owned", nil, &five, false, nil)
 	seed("expert-parked", uid, "Expert and Parked", "Puzzle", &played, &parkedAt, true, false, true, "incomplete", "owned", &expert, nil, false, nil)
+	if _, err := testDB.ExecContext(ctx, `UPDATE user_games SET completion_type = 'open_ended' WHERE id = 'expert-parked'`); err != nil {
+		t.Fatal(err)
+	}
 	seed("owned-unplayed", uid, "Owned, Unplayed", "Simulation", &zero, nil, true, false, true, "unknown", "owned", nil, nil, false, nil)
 	seed("unknown-activity", uid, "Unknown Activity", "Simulation", nil, nil, false, false, true, "unknown", "owned", nil, nil, false, nil)
 	seed("retired", uid, "Retired", "Simulation", &played, &activeAt, true, true, true, "completed", "owned", nil, &five, false, nil)
@@ -68,6 +71,12 @@ func TestDiscoveryRespectsUserOwnershipEngagementAndCompletion(t *testing.T) {
 	}
 	if len(out.Resume) != 1 || out.Resume[0].ID != "completed-active" || len(out.Rediscover) != 1 || out.Rediscover[0].ID != "expert-parked" || len(out.Unplayed) != 1 || out.Unplayed[0].ID != "owned-unplayed" {
 		t.Fatalf("unexpected recommendation groups: %+v", out)
+	}
+	if got, want := out.Resume[0].Reasons, []discovery.Reason{{Code: "recent_activity"}, {Code: "rated_highly"}, {Code: "completed_goal"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("resume reasons = %v, want %v", got, want)
+	}
+	if got, want := out.Rediscover[0].Reasons, []discovery.Reason{{Code: "parked"}, {Code: "open_ended"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("rediscover reasons = %v, want %v", got, want)
 	}
 	if got, want := out.Unplayed[0].Reasons, []discovery.Reason{{Code: "unplayed"}, {Code: "preferred_genre", Genre: "Simulation"}}; !reflect.DeepEqual(got, want) {
 		t.Errorf("unplayed reasons = %v, want %v", got, want)

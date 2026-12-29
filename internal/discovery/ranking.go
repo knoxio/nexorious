@@ -13,16 +13,18 @@ import (
 // Candidate is the available evidence for an owned or accessible game.
 // Mastery and engagement are independent from explicit preference.
 type Candidate struct {
-	ID             string          `bun:"id"`
-	Title          string          `bun:"title"`
-	CoverArtURL    *string         `bun:"cover_art_url"`
-	Genre          *string         `bun:"genre"`
-	PersonalRating *int32          `bun:"personal_rating"`
-	IsLoved        bool            `bun:"is_loved"`
-	Mastery        *enum.Mastery   `bun:"mastery"`
-	Engagement     enum.Engagement `bun:"engagement"`
-	LastPlayed     *time.Time      `bun:"last_played"`
-	Retired        bool            `bun:"retired"`
+	ID               string                `bun:"id"`
+	Title            string                `bun:"title"`
+	CoverArtURL      *string               `bun:"cover_art_url"`
+	Genre            *string               `bun:"genre"`
+	PersonalRating   *int32                `bun:"personal_rating"`
+	IsLoved          bool                  `bun:"is_loved"`
+	CompletionType   enum.CompletionType   `bun:"completion_type"`
+	CompletionStatus enum.CompletionStatus `bun:"completion_status"`
+	Mastery          *enum.Mastery         `bun:"mastery"`
+	Engagement       enum.Engagement       `bun:"engagement"`
+	LastPlayed       *time.Time            `bun:"last_played"`
+	Retired          bool                  `bun:"retired"`
 }
 
 // Reason explains a recommendation using observed evidence. Genre, if present,
@@ -70,7 +72,8 @@ type genreSignal struct {
 // Rank recommends up to limit games per intent. A game's rating and loved
 // status outrank shared genre evidence. Expertise is a weaker contextual match,
 // never a substitute for direct enjoyment. An unrated game without matching
-// metadata remains eligible with no inferred preference.
+// metadata remains eligible with no inferred preference. Completion supplies
+// context for goals and replay, without changing the preference order.
 func Rank(candidates []Candidate, limit int) Groups {
 	matches := collectGenreSignals(candidates)
 	byIntent := make(map[intent][]ranked)
@@ -86,6 +89,9 @@ func Rank(candidates []Candidate, limit int) Groups {
 		}
 		if extraReason.Code != "" {
 			item.Reasons = append(item.Reasons, extraReason)
+		}
+		if goal := goalReason(candidate, group); goal != "" {
+			item.Reasons = append(item.Reasons, Reason{Code: goal})
 		}
 		byIntent[group] = append(byIntent[group], ranked{item, preference, candidate.LastPlayed})
 	}
@@ -110,6 +116,19 @@ func classify(candidate Candidate) (intent, string) {
 	default:
 		return "", ""
 	}
+}
+
+func goalReason(candidate Candidate, group intent) string {
+	if group != unplayed && candidate.CompletionStatus == enum.CompletionStatusCompleted {
+		return "completed_goal"
+	}
+	if group != unplayed && candidate.CompletionType == enum.CompletionTypeCompletable && candidate.CompletionStatus == enum.CompletionStatusIncomplete {
+		return "unfinished_goal"
+	}
+	if candidate.CompletionType == enum.CompletionTypeOpenEnded {
+		return "open_ended"
+	}
+	return ""
 }
 
 func isDisliked(candidate Candidate) bool {

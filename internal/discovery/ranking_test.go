@@ -92,3 +92,37 @@ func TestRankResumeRecencyTieAndParkedDoesNotPenalizeAge(t *testing.T) {
 		t.Errorf("parked = %v, want %v", got, want)
 	}
 }
+
+func TestRankIncludesExplicitGoalContextWithoutPenalizingReplay(t *testing.T) {
+	candidates := []Candidate{
+		{ID: "completed", Title: "Z", Engagement: enum.EngagementPlaying, CompletionType: enum.CompletionTypeCompletable, CompletionStatus: enum.CompletionStatusCompleted, IsLoved: true},
+		{ID: "finite-incomplete", Title: "A", Engagement: enum.EngagementPlaying, CompletionType: enum.CompletionTypeCompletable, CompletionStatus: enum.CompletionStatusIncomplete},
+		{ID: "open-expert", Engagement: enum.EngagementParked, CompletionType: enum.CompletionTypeOpenEnded, CompletionStatus: enum.CompletionStatusIncomplete, Mastery: ptr(enum.MasteryExpert)},
+		{ID: "unknown-goal", Title: "B", Engagement: enum.EngagementPlaying, CompletionType: enum.CompletionTypeCompletable, CompletionStatus: enum.CompletionStatusUnknown},
+		{ID: "new-open", Engagement: enum.EngagementUnplayed, CompletionType: enum.CompletionTypeOpenEnded, CompletionStatus: enum.CompletionStatusUnknown},
+		{ID: "completed-parked", Engagement: enum.EngagementParked, CompletionType: enum.CompletionTypeCompletable, CompletionStatus: enum.CompletionStatusCompleted},
+	}
+	out := Rank(candidates, 10)
+	if got, want := ids(out.Resume), []string{"completed", "finite-incomplete", "unknown-goal"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("resume = %v, want %v", got, want)
+	}
+	wants := map[string][]Reason{
+		"completed":         {{Code: "recent_activity"}, {Code: "loved"}, {Code: "completed_goal"}},
+		"finite-incomplete": {{Code: "recent_activity"}, {Code: "unfinished_goal"}},
+		"open-expert":       {{Code: "parked"}, {Code: "open_ended"}},
+		"unknown-goal":      {{Code: "recent_activity"}},
+		"new-open":          {{Code: "unplayed"}, {Code: "open_ended"}},
+		"completed-parked":  {{Code: "parked"}, {Code: "completed_goal"}},
+	}
+	for _, group := range [][]Recommendation{out.Resume, out.Rediscover, out.Unplayed} {
+		for _, item := range group {
+			if !reflect.DeepEqual(item.Reasons, wants[item.ID]) {
+				t.Errorf("%s reasons = %v, want %v", item.ID, item.Reasons, wants[item.ID])
+			}
+			delete(wants, item.ID)
+		}
+	}
+	if len(wants) != 0 {
+		t.Errorf("missing recommendations: %v", wants)
+	}
+}
