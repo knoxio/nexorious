@@ -273,11 +273,17 @@ func buildJSONDoc(ugs []models.UserGame, pools []importer.ExportPool) importer.E
 		platforms := make([]importer.ExportPlatform, 0, len(ug.Platforms))
 		for _, p := range ug.Platforms {
 			pj := importer.ExportPlatform{
-				Platform:        p.Platform,
-				Storefront:      p.Storefront,
-				OwnershipStatus: p.OwnershipStatus,
-				HoursPlayed:     p.HoursPlayed,
-				IsAvailable:     p.IsAvailable,
+				Platform:             p.Platform,
+				Storefront:           p.Storefront,
+				OwnershipStatus:      p.OwnershipStatus,
+				HoursPlayed:          p.HoursPlayed,
+				PlaytimeKnown:        p.PlaytimeKnown,
+				LastPlayedAt:         p.LastPlayedAt,
+				ActivityAfter:        p.ActivityAfter,
+				ActivityBefore:       p.ActivityBefore,
+				AchievementsUnlocked: p.AchievementsUnlocked,
+				AchievementsTotal:    p.AchievementsTotal,
+				IsAvailable:          p.IsAvailable,
 			}
 			if p.AcquiredDate != nil {
 				d := p.AcquiredDate.Format("2006-01-02")

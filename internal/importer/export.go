@@ -60,12 +60,18 @@ type ExportGame struct {
 
 // ExportPlatform is one Copy of an exported game.
 type ExportPlatform struct {
-	Platform        *string               `json:"platform"`
-	Storefront      *string               `json:"storefront"`
-	OwnershipStatus *enum.OwnershipStatus `json:"ownership_status"`
-	AcquiredDate    *string               `json:"acquired_date"`
-	HoursPlayed     *float64              `json:"hours_played"`
-	IsAvailable     bool                  `json:"is_available"`
+	Platform             *string               `json:"platform"`
+	Storefront           *string               `json:"storefront"`
+	OwnershipStatus      *enum.OwnershipStatus `json:"ownership_status"`
+	AcquiredDate         *string               `json:"acquired_date"`
+	HoursPlayed          *float64              `json:"hours_played"`
+	PlaytimeKnown        bool                  `json:"playtime_known"`
+	LastPlayedAt         *time.Time            `json:"last_played_at"`
+	ActivityAfter        *time.Time            `json:"activity_after"`
+	ActivityBefore       *time.Time            `json:"activity_before"`
+	AchievementsUnlocked *int                  `json:"achievements_unlocked"`
+	AchievementsTotal    *int                  `json:"achievements_total"`
+	IsAvailable          bool                  `json:"is_available"`
 }
 
 // ExportTag is one tag on an exported game.
@@ -166,12 +172,18 @@ type exportRecord struct {
 	CreatedAt        string                 `json:"created_at"`
 	UpdatedAt        string                 `json:"updated_at"`
 	Platforms        []struct {
-		Platform        *string               `json:"platform"`
-		Storefront      *string               `json:"storefront"`
-		OwnershipStatus *enum.OwnershipStatus `json:"ownership_status"`
-		AcquiredDate    *string               `json:"acquired_date"`
-		HoursPlayed     *float64              `json:"hours_played"`
-		IsAvailable     *bool                 `json:"is_available"`
+		Platform             *string               `json:"platform"`
+		Storefront           *string               `json:"storefront"`
+		OwnershipStatus      *enum.OwnershipStatus `json:"ownership_status"`
+		AcquiredDate         *string               `json:"acquired_date"`
+		HoursPlayed          *float64              `json:"hours_played"`
+		PlaytimeKnown        bool                  `json:"playtime_known"`
+		LastPlayedAt         *time.Time            `json:"last_played_at"`
+		ActivityAfter        *time.Time            `json:"activity_after"`
+		ActivityBefore       *time.Time            `json:"activity_before"`
+		AchievementsUnlocked *int                  `json:"achievements_unlocked"`
+		AchievementsTotal    *int                  `json:"achievements_total"`
+		IsAvailable          *bool                 `json:"is_available"`
 	} `json:"platforms"`
 	Tags []ExportTag `json:"tags"`
 }
@@ -197,6 +209,9 @@ func (r exportRecord) game() importmodel.Game {
 	for _, p := range r.Platforms {
 		c := importmodel.Platform{
 			Storefront: p.Storefront, HoursPlayed: p.HoursPlayed, IsAvailable: p.IsAvailable,
+			PlaytimeKnown: p.PlaytimeKnown, LastPlayedAt: p.LastPlayedAt,
+			ActivityAfter: p.ActivityAfter, ActivityBefore: p.ActivityBefore,
+			AchievementsUnlocked: p.AchievementsUnlocked, AchievementsTotal: p.AchievementsTotal,
 		}
 		if p.Platform != nil {
 			c.Platform = *p.Platform

@@ -3,6 +3,7 @@ package externalgame
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/drzero42/nexorious/internal/enum"
 	"github.com/drzero42/nexorious/internal/externalgame/egtest"
@@ -203,5 +204,56 @@ func TestSeen_StoreLink(t *testing.T) {
 	see("")
 	if got := stored(id); got == nil || *got != "https://dev.itch.io/renamed" {
 		t.Fatalf("store_link = %v, a sighting without a link must keep it", got)
+	}
+}
+
+func TestSeen_ActivityReachesLibraryAndSurvivesPartialSync(t *testing.T) {
+	truncateAllTables(t)
+	ctx := context.Background()
+	userID := seedUser(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	exact := now.Add(-time.Hour)
+	sighting := Sighting{
+		UserID: userID, Storefront: "steam", ExternalID: "activity", Title: "Dated game",
+		Platforms: []string{"pc-windows", "pc-linux"}, PlaytimeHours: 2,
+		PlaytimeKnown: true, LastPlayedAt: &exact,
+	}
+	id, _, err := Seen(ctx, testDB, sighting)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AutoMatch(ctx, testDB, id, sighting.Title, 1001, sighting.Title); err != nil {
+		t.Fatal(err)
+	}
+	library, err := WriteToLibrary(ctx, testDB, userID, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sighting.PlaytimeKnown = false
+	sighting.PlaytimeHours = 0
+	sighting.LastPlayedAt = new(now.Add(time.Hour))
+	if _, _, err := Seen(ctx, testDB, sighting); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := WriteToLibrary(ctx, testDB, userID, id); err != nil {
+		t.Fatal(err)
+	}
+
+	var date time.Time
+	if err := testDB.NewRaw("SELECT game_last_played(?, ?)", library.Result.UserGameID, now).Scan(ctx, &date); err != nil {
+		t.Fatal(err)
+	}
+	if !date.Equal(exact) {
+		t.Errorf("last played %v, want %v", date, exact)
+	}
+
+	var known bool
+	if err := testDB.NewRaw("SELECT bool_and(playtime_known) FROM user_game_platforms WHERE user_game_id = ?", library.Result.UserGameID).
+		Scan(ctx, &known); err != nil {
+		t.Fatal(err)
+	}
+	if !known {
+		t.Error("explicit game-level playtime must cover all its storefront's platforms")
 	}
 }

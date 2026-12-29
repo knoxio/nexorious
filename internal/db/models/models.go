@@ -90,6 +90,8 @@ type UserGame struct {
 	PersonalNotes    *string               `bun:"personal_notes"        json:"personal_notes"`
 	CreatedAt        time.Time             `bun:"created_at,nullzero,notnull" json:"created_at"`
 	UpdatedAt        time.Time             `bun:"updated_at,nullzero,notnull" json:"updated_at"`
+	Engagement       enum.Engagement       `bun:"engagement,scanonly" json:"engagement"`
+	LastPlayedAt     *time.Time            `bun:"last_played_at,scanonly" json:"last_played_at"`
 
 	Game      *Game              `bun:"rel:belongs-to,join:game_id=id"    json:"game,omitempty"`
 	Platforms []UserGamePlatform `bun:"rel:has-many,join:id=user_game_id" json:"platforms"`
@@ -105,6 +107,10 @@ type UserGamePlatform struct {
 	Storefront           *string               `bun:"storefront"                   json:"storefront"`
 	IsAvailable          bool                  `bun:"is_available,notnull"         json:"is_available"`
 	HoursPlayed          *float64              `bun:"hours_played"                 json:"hours_played"`
+	LastPlayedAt         *time.Time            `bun:"last_played_at" json:"last_played_at"`
+	ActivityAfter        *time.Time            `bun:"activity_after" json:"activity_after"`
+	ActivityBefore       *time.Time            `bun:"activity_before" json:"activity_before"`
+	PlaytimeKnown        bool                  `bun:"playtime_known,notnull" json:"playtime_known"`
 	AchievementsUnlocked *int                  `bun:"achievements_unlocked"        json:"achievements_unlocked"`
 	AchievementsTotal    *int                  `bun:"achievements_total"           json:"achievements_total"`
 	OwnershipStatus      *enum.OwnershipStatus `bun:"ownership_status"             json:"ownership_status"`
@@ -244,13 +250,17 @@ const (
 type ExternalGamePlatform struct {
 	bun.BaseModel `bun:"table:external_game_platforms"`
 
-	ID                   string    `bun:"id,pk"                    json:"id"`
-	ExternalGameID       string    `bun:"external_game_id,notnull" json:"external_game_id"`
-	Platform             string    `bun:"platform,notnull"         json:"platform"`
-	HoursPlayed          float64   `bun:"hours_played,notnull"     json:"hours_played"`
-	AchievementsUnlocked *int      `bun:"achievements_unlocked"     json:"achievements_unlocked"`
-	AchievementsTotal    *int      `bun:"achievements_total"        json:"achievements_total"`
-	CreatedAt            time.Time `bun:"created_at,nullzero,notnull"        json:"created_at"`
+	ID                   string     `bun:"id,pk"                    json:"id"`
+	ExternalGameID       string     `bun:"external_game_id,notnull" json:"external_game_id"`
+	Platform             string     `bun:"platform,notnull"         json:"platform"`
+	HoursPlayed          float64    `bun:"hours_played,notnull"     json:"hours_played"`
+	LastPlayedAt         *time.Time `bun:"last_played_at" json:"last_played_at"`
+	ActivityAfter        *time.Time `bun:"activity_after" json:"activity_after"`
+	ActivityBefore       *time.Time `bun:"activity_before" json:"activity_before"`
+	PlaytimeKnown        bool       `bun:"playtime_known,notnull" json:"playtime_known"`
+	AchievementsUnlocked *int       `bun:"achievements_unlocked"     json:"achievements_unlocked"`
+	AchievementsTotal    *int       `bun:"achievements_total"        json:"achievements_total"`
+	CreatedAt            time.Time  `bun:"created_at,nullzero,notnull"        json:"created_at"`
 }
 
 // UserSyncConfig mirrors the user_sync_configs table. LastFetchedAt is when

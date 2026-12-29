@@ -124,11 +124,7 @@ func TestImportItem_InvalidPlayStatusCoercedToNull(t *testing.T) {
 	}
 }
 
-// A game imported with playtime but no explicit play_status must be promoted
-// from the not_started default to in_progress, matching the storefront sync
-// path. Otherwise the library holds an incoherent hours_played>0 + not_started
-// row (issue #1061).
-func TestImportItem_PromotesToInProgressWhenPlayed(t *testing.T) {
+func TestImportItem_HistoricalHoursPreserveStatus(t *testing.T) {
 	truncateAllTables(t)
 	ctx := context.Background()
 	userID := uuid.NewString()
@@ -164,8 +160,8 @@ func TestImportItem_PromotesToInProgressWhenPlayed(t *testing.T) {
 	if err := testDB.NewSelect().Model(&ug).Where("user_id = ? AND game_id = ?", userID, int32(22010)).Scan(ctx); err != nil {
 		t.Fatalf("user_game not found: %v", err)
 	}
-	if ug.PlayStatus == nil || *ug.PlayStatus != "in_progress" {
-		t.Errorf("play_status = %v, want 'in_progress' (played game auto-promoted)", ug.PlayStatus)
+	if ug.PlayStatus == nil || *ug.PlayStatus != "not_started" {
+		t.Errorf("play_status = %v, want 'not_started'", ug.PlayStatus)
 	}
 }
 

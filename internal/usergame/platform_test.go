@@ -8,18 +8,15 @@ import (
 	"github.com/drzero42/nexorious/internal/enum"
 )
 
-// Editing a Copy's hours promotes a Not Started game only when the hours go
-// up; lowering them or saving the same value keeps the status the user chose
-// (#2051).
-func TestUpdatePlatform_PromotesOnlyWhenHoursRise(t *testing.T) {
+func TestUpdatePlatform_HoursPreserveStatus(t *testing.T) {
 	cases := []struct {
 		name       string
 		stored     *float64
 		newHours   float64
 		wantStatus string
 	}{
-		{name: "from no hours to some", newHours: 4, wantStatus: "in_progress"},
-		{name: "higher", stored: fptr(5), newHours: 6, wantStatus: "in_progress"},
+		{name: "from no hours to some", newHours: 4, wantStatus: "not_started"},
+		{name: "higher", stored: fptr(5), newHours: 6, wantStatus: "not_started"},
 		{name: "equal", stored: fptr(5), newHours: 5, wantStatus: "not_started"},
 		{name: "lower", stored: fptr(5), newHours: 2, wantStatus: "not_started"},
 	}
@@ -44,16 +41,13 @@ func TestUpdatePlatform_PromotesOnlyWhenHoursRise(t *testing.T) {
 	}
 }
 
-// Adding a Copy promotes a Not Started game only when the new Copy brings
-// playtime; a Copy without hours keeps the status the user chose even when
-// another Copy has hours (#2051).
-func TestAddPlatform_PromotesOnlyWithNewHours(t *testing.T) {
+func TestAddPlatform_HoursPreserveStatus(t *testing.T) {
 	cases := []struct {
 		name       string
 		hours      *float64
 		wantStatus string
 	}{
-		{name: "copy with hours", hours: fptr(1), wantStatus: "in_progress"},
+		{name: "copy with hours", hours: fptr(1), wantStatus: "not_started"},
 		{name: "copy without hours", wantStatus: "not_started"},
 	}
 	for _, tc := range cases {

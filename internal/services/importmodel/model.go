@@ -46,10 +46,16 @@ type Game struct {
 
 // Platform is one Copy: a (platform, storefront) the game is owned on.
 type Platform struct {
-	Platform     string     `json:"platform"`             // Nexorious slug
-	Storefront   *string    `json:"storefront,omitempty"` // slug or nil
-	AcquiredDate *time.Time `json:"acquired_date,omitempty"`
-	HoursPlayed  *float64   `json:"hours_played,omitempty"`
+	Platform             string     `json:"platform"`             // Nexorious slug
+	Storefront           *string    `json:"storefront,omitempty"` // slug or nil
+	AcquiredDate         *time.Time `json:"acquired_date,omitempty"`
+	HoursPlayed          *float64   `json:"hours_played,omitempty"`
+	PlaytimeKnown        bool       `json:"playtime_known,omitempty"`
+	LastPlayedAt         *time.Time `json:"last_played_at,omitempty"`
+	ActivityAfter        *time.Time `json:"activity_after,omitempty"`
+	ActivityBefore       *time.Time `json:"activity_before,omitempty"`
+	AchievementsUnlocked *int       `json:"achievements_unlocked,omitempty"`
+	AchievementsTotal    *int       `json:"achievements_total,omitempty"`
 	// IsAvailable nil means available.
 	IsAvailable *bool `json:"is_available,omitempty"`
 	// OwnershipStatus empty means owned.

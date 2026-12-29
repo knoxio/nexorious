@@ -2,13 +2,13 @@ package usergame
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/uptrace/bun"
 
+	"github.com/drzero42/nexorious/internal/activity"
 	"github.com/drzero42/nexorious/internal/apierror"
 	nexdb "github.com/drzero42/nexorious/internal/db"
 )
@@ -29,9 +29,7 @@ type RemovePlatformParams struct {
 }
 
 // UpdatePlatform verifies ownership, applies a PATCH-style partial update to
-// the named Copy, then promotes the game when the update raised the Copy's
-// hours; lowering them or saving the same value keeps a Not Started the user
-// chose (#2051). A Copy that is not on the user game is apierror.CopyNotFound
+// the named Copy. A Copy that is not on the user game is apierror.CopyNotFound
 // wrapping ErrNotFound.
 //
 // Nil and empty platform, storefront and ownership status are all "not
@@ -49,15 +47,9 @@ func UpdatePlatform(ctx context.Context, db *bun.DB, p UpdatePlatformParams) err
 			return err
 		}
 
-		rose := false
-		if p.Fields.HoursPlayed != nil {
-			stored, err := lockCopyHours(ctx, tx, p.UserGameID, p.PlatformID)
-			if err != nil {
-				return err
-			}
-			rose = hoursRose(stored, p.Fields.HoursPlayed)
+		if err := prepareActivity(&p.Fields); err != nil {
+			return err
 		}
-
 		// Build a dynamic SET clause from the non-nil fields.
 		q := tx.NewUpdate().TableExpr("user_game_platforms").
 			Where("id = ?", p.PlatformID).
@@ -76,7 +68,13 @@ func UpdatePlatform(ctx context.Context, db *bun.DB, p UpdatePlatformParams) err
 			q = q.Set("is_available = ?", *p.Fields.IsAvailable)
 		}
 		if p.Fields.HoursPlayed != nil {
-			q = q.Set("hours_played = ?", *p.Fields.HoursPlayed)
+			q = q.Set("hours_played = ?", *p.Fields.HoursPlayed).
+				Set("playtime_known = true")
+		}
+		if p.Fields.ClearLastPlayedAt {
+			q = q.Set("last_played_at = NULL")
+		} else if p.Fields.LastPlayedAt != nil {
+			q = q.Set("last_played_at = ?", *p.Fields.LastPlayedAt)
 		}
 		if p.Fields.OwnershipStatus != nil {
 			q = q.Set("ownership_status = ?", *p.Fields.OwnershipStatus)
@@ -103,26 +101,8 @@ func UpdatePlatform(ctx context.Context, db *bun.DB, p UpdatePlatformParams) err
 			return apierror.New(apierror.CopyNotFound).Wrap(ErrNotFound)
 		}
 
-		return promoteIfHoursRose(ctx, tx, p.UserGameID, rose)
+		return nil
 	})
-}
-
-// lockCopyHours returns the Copy's hours played (nil when NULL), locking its
-// row for the rest of the transaction. A Copy that is not on the user game is
-// apierror.CopyNotFound wrapping ErrNotFound.
-func lockCopyHours(ctx context.Context, tx bun.IDB, ugID, platformID string) (*float64, error) {
-	var hours *float64
-	err := tx.NewRaw(
-		`SELECT hours_played FROM user_game_platforms WHERE id = ? AND user_game_id = ? FOR UPDATE`,
-		platformID, ugID,
-	).Scan(ctx, &hours)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, apierror.New(apierror.CopyNotFound).Wrap(ErrNotFound)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("select platform hours: %w", err)
-	}
-	return hours, nil
 }
 
 // emptyToNil treats a pointer to an empty string as "not provided".
@@ -177,6 +157,9 @@ func prepareNewPlatforms(ctx context.Context, tx bun.IDB, ins []PlatformInput) (
 // fails the foreign key as a 500.
 func prepareNewPlatform(ctx context.Context, tx bun.IDB, in PlatformInput) (PlatformInput, error) {
 	in.Storefront = emptyToNil(in.Storefront)
+	if err := prepareActivity(&in); err != nil {
+		return in, err
+	}
 	if emptyToNil(in.Platform) == nil {
 		return in, apierror.New(apierror.PlatformRequired).Wrap(ErrUnprocessable)
 	}
@@ -184,6 +167,24 @@ func prepareNewPlatform(ctx context.Context, tx bun.IDB, in PlatformInput) (Plat
 		return in, err
 	}
 	return in, nil
+}
+
+func prepareActivity(in *PlatformInput) error {
+	exact, after, before := activity.Normalize(in.LastPlayedAt, in.ActivityAfter, in.ActivityBefore, time.Now())
+	if !in.SyncFromSource {
+		if in.LastPlayedAt != nil && exact == nil {
+			return fmt.Errorf("invalid last_played_at: %w", ErrValidation)
+		}
+		if (in.ActivityAfter != nil || in.ActivityBefore != nil) && after == nil {
+			return fmt.Errorf("invalid activity observation: %w", ErrValidation)
+		}
+	}
+	in.LastPlayedAt, in.ActivityAfter, in.ActivityBefore = exact, after, before
+	return nil
+}
+
+func knownPlaytime(in PlatformInput) bool {
+	return in.PlaytimeKnown || (in.HoursPlayed != nil && *in.HoursPlayed > 0)
 }
 
 // validatePlatformRef checks that the platform (when supplied) and storefront

@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/drzero42/nexorious/internal/services/storefrontadapter"
-
+	"github.com/drzero42/nexorious/internal/activity"
 	"github.com/drzero42/nexorious/internal/observability"
 	"github.com/drzero42/nexorious/internal/ratelimit"
+	"github.com/drzero42/nexorious/internal/services/storefrontadapter"
 )
 
 // The production rate limit, also the defaults of STEAM_REQUESTS_PER_SECOND
@@ -87,9 +87,13 @@ type SteamPlayerSummary struct {
 
 // OwnedGame is a game entry from the user's Steam library.
 type OwnedGame struct {
-	AppID         int
-	Title         string
-	PlaytimeHours float64
+	AppID          int
+	Title          string
+	PlaytimeHours  float64
+	PlaytimeKnown  bool
+	LastPlayedAt   *time.Time
+	ActivityAfter  *time.Time
+	ActivityBefore *time.Time
 }
 
 // Platforms represents per-OS availability from the Steam store appdetails endpoint.
@@ -245,7 +249,9 @@ func (c *Client) GetOwnedGames(ctx context.Context, apiKey, steamID string) ([]O
 			Games     []struct {
 				AppID           int    `json:"appid"`
 				Name            string `json:"name"`
-				PlaytimeForever int    `json:"playtime_forever"`
+				PlaytimeForever *int   `json:"playtime_forever"`
+				Playtime2Weeks  int    `json:"playtime_2weeks"`
+				LastPlayedUnix  int64  `json:"rtime_last_played"`
 			} `json:"games"`
 		} `json:"response"`
 	}
@@ -260,13 +266,24 @@ func (c *Client) GetOwnedGames(ctx context.Context, apiKey, steamID string) ([]O
 		return nil, ErrOwnedGamesUnavailable
 	}
 
+	observedAt := time.Now().UTC()
 	games := make([]OwnedGame, 0, len(body.Response.Games))
 	for _, g := range body.Response.Games {
-		games = append(games, OwnedGame{
-			AppID:         g.AppID,
-			Title:         g.Name,
-			PlaytimeHours: float64(g.PlaytimeForever) / 60.0,
-		})
+		game := OwnedGame{AppID: g.AppID, Title: g.Name}
+		if g.PlaytimeForever != nil && *g.PlaytimeForever >= 0 {
+			game.PlaytimeHours = float64(*g.PlaytimeForever) / 60.0
+			game.PlaytimeKnown = true
+		}
+		lastPlayed := time.Unix(g.LastPlayedUnix, 0).UTC()
+		if activity.ValidTimestamp(lastPlayed, observedAt) {
+			game.LastPlayedAt = &lastPlayed
+		}
+		recentWindowStart := observedAt.Add(-14 * 24 * time.Hour)
+		if g.Playtime2Weeks > 0 && (game.LastPlayedAt == nil || game.LastPlayedAt.Before(recentWindowStart)) {
+			game.ActivityAfter = &recentWindowStart
+			game.ActivityBefore = &observedAt
+		}
+		games = append(games, game)
 	}
 	return games, nil
 }

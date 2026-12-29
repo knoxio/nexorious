@@ -2272,8 +2272,7 @@ func TestDispatchSync_EmptyLibrary_Finalizes(t *testing.T) {
 	}
 }
 
-func TestUserGameWorker_PlayStatus_NewGame_WithHours_SetsInProgress(t *testing.T) {
-	// New user_games row + incoming hours > 0 → play_status = 'in_progress'.
+func TestUserGameWorker_HistoricalHoursPreserveStatus(t *testing.T) {
 	truncateAllTables(t)
 	ctx := context.Background()
 	userID := uuid.NewString()
@@ -2308,8 +2307,8 @@ func TestUserGameWorker_PlayStatus_NewGame_WithHours_SetsInProgress(t *testing.T
 	).Scan(ctx, &playStatus); err != nil {
 		t.Fatalf("scan play_status: %v", err)
 	}
-	if playStatus != "in_progress" {
-		t.Errorf("play_status: want 'in_progress', got %q", playStatus)
+	if playStatus != "not_started" {
+		t.Errorf("play_status: want 'not_started', got %q", playStatus)
 	}
 }
 
