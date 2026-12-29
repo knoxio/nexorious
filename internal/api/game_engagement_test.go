@@ -64,6 +64,14 @@ func TestIndependentGameStatusListAndStats(t *testing.T) {
 			}
 		}
 	}
+	for _, path := range []string{"/api/user-games", "/api/user-games/ids"} {
+		for _, query := range []string{"engagement=playingg", "completion_type=invalid", "completion_status=completed&completion_status=invalid", "mastery=expert&mastery=invalid"} {
+			response := sessionRequest(t, e, http.MethodGet, path+"?"+query, token, nil)
+			if response.Code != http.StatusBadRequest {
+				t.Fatalf("expected invalid filter to be rejected: %s %d %s", query, response.Code, response.Body.String())
+			}
+		}
+	}
 	query := "/api/user-games?engagement=playing&engagement=active&completion_status=completed&mastery=expert"
 	rec := sessionRequest(t, e, http.MethodGet, query, token, nil)
 	if rec.Code != http.StatusOK {

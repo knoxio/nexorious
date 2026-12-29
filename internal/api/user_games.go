@@ -1252,8 +1252,8 @@ func validPlayStatusParams(c *echo.Context) []string {
 // request onto fb. It is the single source of truth for the user-game list
 // facets, shared by HandleListUserGames (non-pool branch) and
 // HandleListUserGameIDs so the list view and "select all matching filter"
-// can never drift on a facet again (issue #969). It returns the coded error
-// of an invalid achievement filter, the only facet that refuses bad input.
+// can never drift on a facet again (issue #969). Invalid achievement and independent
+// status filters are rejected rather than broadening a potentially destructive selection.
 func applyUserGameFacetFilters(fb *filter.FilterBuilder, c *echo.Context, asOf time.Time) error {
 	achievements, err := filter.ParseAchievementFilter(c.QueryParam)
 	if err != nil {
@@ -1261,6 +1261,9 @@ func applyUserGameFacetFilters(fb *filter.FilterBuilder, c *echo.Context, asOf t
 	}
 	filter.ApplyAchievements(fb, achievements)
 	filter.ApplyPlayStatus(fb, validPlayStatusParams(c))
+	if err := filter.ValidateGameStatusFacets(c.QueryParams()); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	}
 	filter.ApplyGameStatusFacets(fb, c.QueryParams(), asOf)
 	filter.ApplyOwnershipStatus(fb, c.QueryParam("ownership_status"))
 	filter.ApplySearch(fb, c.QueryParam("q"))
