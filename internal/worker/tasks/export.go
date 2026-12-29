@@ -340,6 +340,7 @@ var csvHeaders = []string{
 	"title", "igdb_id", "play_status", "personal_rating", "is_loved",
 	"hours_played", "personal_notes", "platforms", "tags",
 	"created_at", "updated_at",
+	"completion_type", "completion_status", "completed_at", "mastery", "retired", "retired_at", "legacy_play_status",
 }
 
 func writeCSVExport(outPath string, ugs []models.UserGame) (err error) {
@@ -431,5 +432,26 @@ func buildCSVRow(ug models.UserGame) []string {
 		strings.Join(tagNames, ";"),
 		ug.CreatedAt.UTC().Format(time.RFC3339),
 		ug.UpdatedAt.UTC().Format(time.RFC3339),
+		string(ug.CompletionType),
+		string(ug.CompletionStatus),
+		csvStatusDate(ug.CompletedAt),
+		csvStatusValue(ug.Mastery),
+		strconv.FormatBool(ug.Retired),
+		csvStatusDate(ug.RetiredAt),
+		csvStatusValue(ug.LegacyPlayStatus),
 	}
+}
+
+func csvStatusDate(date *time.Time) string {
+	if date == nil {
+		return ""
+	}
+	return date.UTC().Format(time.RFC3339Nano)
+}
+
+func csvStatusValue[T ~string](value *T) string {
+	if value == nil {
+		return ""
+	}
+	return string(*value)
 }

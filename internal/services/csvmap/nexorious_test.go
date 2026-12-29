@@ -2,6 +2,7 @@ package csvmap
 
 import (
 	"math"
+	"strings"
 	"testing"
 )
 
@@ -28,6 +29,9 @@ func TestNexoriousCSV_MapsRealFixture(t *testing.T) {
 	p := games[0]
 	if p.Title != "Portal" || p.IGDBID == nil || *p.IGDBID != 71 {
 		t.Fatalf("portal title/igdb = %q/%v", p.Title, p.IGDBID)
+	}
+	if p.CompletionStatus != nil || p.CompletionType != nil || p.Retired != nil || p.LegacyPlayStatus != nil {
+		t.Errorf("old native CSV should leave independent fields unspecified for legacy translation: %+v", p)
 	}
 	if p.PlayStatus != "completed" {
 		t.Errorf("portal status = %q, want completed", p.PlayStatus)
@@ -101,5 +105,41 @@ func TestNexoriousCSV_SignatureRejectsUnrelated(t *testing.T) {
 	_, err := Parse([]byte("name,foo,bar\nX,1,2\n"), NexoriousCSV())
 	if err == nil {
 		t.Fatal("want signature rejection for a non-Nexorious header")
+	}
+}
+
+func TestNexoriousCSV_RejectsMalformedIndependentStatus(t *testing.T) {
+	header := "title,igdb_id,play_status,personal_rating,is_loved,hours_played,personal_notes,"
+	for _, tc := range []struct{ column, value string }{
+		{"completion_type", "finite"},
+		{"completion_status", "in_progress"},
+		{"mastery", "mastered"},
+		{"retired", "maybe"},
+		{"completed_at", "yesterday"},
+		{"retired_at", "2025"},
+		{"legacy_play_status", "retired"},
+	} {
+		t.Run(tc.column, func(t *testing.T) {
+			file := header + tc.column + "\nExample,42,completed,5,true,,," + tc.value + "\n"
+			_, err := Parse([]byte(file), NexoriousCSV())
+			if err == nil || !strings.Contains(err.Error(), tc.column) {
+				t.Fatalf("want malformed field error for %s, got %v", tc.column, err)
+			}
+		})
+	}
+}
+
+func TestNexoriousCSV_BlankIndependentValuesAreExplicit(t *testing.T) {
+	file := "title,igdb_id,play_status,personal_rating,is_loved,hours_played,personal_notes,completion_type,completion_status,mastery,retired,legacy_play_status\n" +
+		"Example,42,mastered,5,true,,,,,,,\n"
+	games, err := Parse([]byte(file), NexoriousCSV())
+	if err != nil || len(games) != 1 {
+		t.Fatalf("Parse: %v / %d", err, len(games))
+	}
+	g := games[0]
+	if g.CompletionStatus == nil || *g.CompletionStatus != "unknown" ||
+		g.CompletionType == nil || *g.CompletionType != "unclassified" ||
+		g.Retired == nil || *g.Retired || g.Mastery != nil || g.LegacyPlayStatus != nil {
+		t.Fatalf("blank new fields should override legacy claims: %+v", g)
 	}
 }

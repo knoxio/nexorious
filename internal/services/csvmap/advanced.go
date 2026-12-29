@@ -1,6 +1,7 @@
 package csvmap
 
 import (
+	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -140,16 +141,17 @@ func resolveStorefront(pt *PlatformTables, inferred *string, eff, media string) 
 // whose ContinuationColumn is non-blank starts a new game; each following blank
 // row is a copy of the current game. Each group is consolidated via the platform
 // tables / note assembly. Replaces darkadia.Parse's grouping loop.
-func buildGrouped(rows [][]string, idx map[string]int, cfg Config) []importmodel.Game {
+func buildGrouped(rows [][]string, idx map[string]int, cfg Config) ([]importmodel.Game, error) {
 	contCol := cfg.Grouping.CopyRows.ContinuationColumn
 	type group struct {
+		row    int
 		named  []string
 		copies [][]string
 	}
 	var groups []group
-	for _, rec := range rows {
+	for i, rec := range rows {
 		if cell(rec, idx, contCol) != "" {
-			groups = append(groups, group{named: rec, copies: [][]string{rec}})
+			groups = append(groups, group{row: i + 2, named: rec, copies: [][]string{rec}})
 			continue
 		}
 		if len(groups) == 0 {
@@ -160,9 +162,13 @@ func buildGrouped(rows [][]string, idx map[string]int, cfg Config) []importmodel
 	}
 	out := make([]importmodel.Game, 0, len(groups))
 	for _, grp := range groups {
-		out = append(out, consolidateGroup(grp.named, grp.copies, idx, cfg))
+		game := consolidateGroup(grp.named, grp.copies, idx, cfg)
+		if err := readIndependentStatus(&game, grp.named, idx, cfg.IndependentStatus); err != nil {
+			return nil, fmt.Errorf("CSV row %d: %w", grp.row, err)
+		}
+		out = append(out, game)
 	}
-	return out
+	return out, nil
 }
 
 // consolidateGroup builds one Game from a named row plus its copy rows, applying

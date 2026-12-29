@@ -107,11 +107,11 @@ func Parse(raw []byte, cfg Config) ([]importmodel.Game, error) {
 	}
 	idx := buildIndex(header)
 
-	return buildGames(records[1:], idx, cfg), nil
+	return buildGames(records[1:], idx, cfg)
 }
 
 // buildGames dispatches between copy-row grouping, merge-by-title, and one-row.
-func buildGames(rows [][]string, idx map[string]int, cfg Config) []importmodel.Game {
+func buildGames(rows [][]string, idx map[string]int, cfg Config) ([]importmodel.Game, error) {
 	if cfg.Grouping.CopyRows != nil {
 		return buildGrouped(rows, idx, cfg)
 	}
@@ -119,13 +119,16 @@ func buildGames(rows [][]string, idx map[string]int, cfg Config) []importmodel.G
 		return buildMerged(rows, idx, cfg)
 	}
 	games := make([]importmodel.Game, 0, len(rows))
-	for _, rec := range rows {
+	for i, rec := range rows {
 		if g, hours, ok := extractGame(rec, idx, cfg); ok {
+			if err := readIndependentStatus(&g, rec, idx, cfg.IndependentStatus); err != nil {
+				return nil, fmt.Errorf("CSV row %d: %w", i+2, err)
+			}
 			g.PutHoursOnFirstCopy(hours)
 			games = append(games, g)
 		}
 	}
-	return games
+	return games, nil
 }
 
 // platKey is the (platform, storefront) dedupe key for an ownership entry.
@@ -140,7 +143,7 @@ func platKey(p importmodel.Platform) string {
 // buildMerged collapses rows sharing a normalized title into one game: the first
 // row establishes all scalar fields; every row contributes platform entries,
 // union-deduped on (platform, storefront). Output order is first-seen order.
-func buildMerged(rows [][]string, idx map[string]int, cfg Config) []importmodel.Game {
+func buildMerged(rows [][]string, idx map[string]int, cfg Config) ([]importmodel.Game, error) {
 	type entry struct {
 		game  importmodel.Game
 		hours *float64
@@ -148,7 +151,7 @@ func buildMerged(rows [][]string, idx map[string]int, cfg Config) []importmodel.
 	}
 	var order []string
 	byTitle := map[string]*entry{}
-	for _, rec := range rows {
+	for i, rec := range rows {
 		g, hours, ok := extractGame(rec, idx, cfg)
 		if !ok {
 			continue
@@ -156,6 +159,9 @@ func buildMerged(rows [][]string, idx map[string]int, cfg Config) []importmodel.
 		key := normKey(g.Title)
 		e, exists := byTitle[key]
 		if !exists {
+			if err := readIndependentStatus(&g, rec, idx, cfg.IndependentStatus); err != nil {
+				return nil, fmt.Errorf("CSV row %d: %w", i+2, err)
+			}
 			e = &entry{game: g, hours: hours, seen: map[string]bool{}}
 			for _, p := range g.Platforms {
 				e.seen[platKey(p)] = true
@@ -179,7 +185,7 @@ func buildMerged(rows [][]string, idx map[string]int, cfg Config) []importmodel.
 		e.game.PutHoursOnFirstCopy(e.hours)
 		out = append(out, e.game)
 	}
-	return out
+	return out, nil
 }
 
 // extractStatus resolves the shelf-derived play_status and the wishlist flag from

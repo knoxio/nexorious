@@ -18,10 +18,10 @@ calls the IGDB API) or the import is refused up front.
 
 ## CSV format
 
-Standard RFC-4180 CSV, UTF-8, one header row, 11 columns:
+Standard RFC-4180 CSV, UTF-8, one header row, 18 columns. The original 11-column header is also accepted:
 
 ```
-title, igdb_id, play_status, personal_rating, is_loved, hours_played, personal_notes, platforms, tags, created_at, updated_at
+title, igdb_id, play_status, personal_rating, is_loved, hours_played, personal_notes, platforms, tags, created_at, updated_at, completion_type, completion_status, completed_at, mastery, retired, retired_at, legacy_play_status
 ```
 
 - **`title`** → game title (fallback only; matching is by id).
@@ -40,6 +40,16 @@ title, igdb_id, play_status, personal_rating, is_loved, hours_played, personal_n
   already canonical, so there is no name→slug mapping.
 - **`tags`** → semicolon-joined tag names.
 - **`created_at`** → RFC3339; stored to date granularity.
+- **`completion_type`**, **`completion_status`** → independent game completion
+  classification and explicit outcome.
+- **`completed_at`** → optional RFC3339 completion timestamp.
+- **`mastery`** → optional independent proficiency level.
+- **`retired`**, **`retired_at`** → manual retirement flag and optional RFC3339 timestamp.
+- **`legacy_play_status`** → original migrated status when known.
+
+When the independent columns are present, their values take precedence over the
+legacy status. Older CSV files without these columns use the established
+legacy completion and retirement translation on import.
 
 ## Round-trip caveats
 
@@ -51,6 +61,7 @@ The re-import is faithful for curated scalar fields but not byte-lossless:
   per-platform split is not recovered.
 - **Platforms come back without storefront, acquired-date, or per-platform
   hours** — the export column carries slugs only, so re-imported ownership
-  entries have those fields empty.
+  entries have those fields empty. For per-Copy play activity (including
+  last played and whether playtime is known), use the Nexorious JSON export.
 - **`created_at`** round-trips to date granularity (the engine normalizes dates
   to `YYYY-MM-DD`); the time component is dropped.
